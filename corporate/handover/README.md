@@ -46,10 +46,18 @@ one thing that needs `roleAssignments/write` (grant #5). In detail:
 **Terraform state — authorized by `Storage Blob Data Contributor` (grant #3)**
 - Reads/writes the state blob in the pre-created state container (data-plane).
 
-Gated pieces (flags in `terraform.tfvars`): **Front Door** (`deploy_frontdoor`), the **Key Vault +
-secrets** (`use_key_vault`), and the **Container Apps** themselves (`*_image_pushed`, the two-phase
-apply). The on-site **DC/VM is not built in corporate** (`deploy_dc=false`). Full role list +
-scopes: `ROLE_SPEC.md`.
+**Not everything above is created on every apply** — a few things are controlled by on/off flags
+in the Terraform config:
+- **Front Door** (`deploy_frontdoor`) and the **shared Key Vault + secrets** (`use_key_vault`) are
+  optional features — both turned **on** for the corporate surface.
+- The **Container Apps** come in a **second apply**: the first apply builds everything else, you
+  push the app images to the ACR, then set `*_image_pushed=true` and apply again to create the
+  running apps. (That second step's image push / SPA upload is why the data-plane grants noted
+  later come *after* the first apply.)
+- The on-site **DC / VM is never built in corporate** (`deploy_dc=false`) — the apps point at the
+  real `ALTOP-DC01`. That's why the role needs no `Microsoft.Compute`.
+
+Full role list + scopes: `ROLE_SPEC.md`.
 
 ## Files
 | File | For | What |
