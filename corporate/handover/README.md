@@ -7,6 +7,40 @@ validated** — a zero-privilege SP with exactly these roles reached a clean `te
 apply` (Container Apps, ACR, Log Analytics, identities, SPA storage, Front Door + WAF)
 with **zero authorization failures**; no `Contributor`, no `Owner`.
 
+## What the deploy creates — and which role authorizes it
+
+The Terraform builds the full application surface across the two resource groups you provision.
+This is *why* each role is requested — every resource type below maps to a specific grant, so the
+SP holds exactly what it needs to create these and nothing more.
+
+**Networking RG — authorized by `Network Contributor` (grant #2)**
+- **Virtual networks** + **subnets** (including the subnet delegated to the Container Apps environment)
+- **VNet peering** to the on-site network, a **private DNS zone**, and its VNet links
+- **Network security groups** + subnet associations
+
+**App RG — authorized by the custom `Cloud Port Deploy` role (grant #1); the role *assignments* need `roleAssignments/write` (grant #5)**
+
+| Azure resource | Resource provider | What it's for |
+|---|---|---|
+| **Log Analytics workspace** | `Microsoft.OperationalInsights` | container logs + metrics |
+| **Container Registry (ACR)** | `Microsoft.ContainerRegistry` | stores the app container images |
+| **User-assigned managed identities** (one per app) | `Microsoft.ManagedIdentity` | each app's runtime identity — pulls its image, reads its secret |
+| **Container Apps environment** | `Microsoft.App/managedEnvironments` | the shared, VNet-integrated compute host |
+| **Container Apps** (one per app) | `Microsoft.App/containerApps` | the running Django apps |
+| **Storage accounts** (one per app) | `Microsoft.Storage` | serves each app's SPA frontend from the `$web` container |
+| **Front Door** profile, endpoints, origin groups, origins, routes, security policy | `Microsoft.Cdn` | the global edge — TLS, caching, path routing |
+| **Front Door WAF policy** | `Microsoft.Network/frontdoorWebApplicationFirewallPolicies` | web application firewall |
+| **Shared Key Vault** + per-app secrets | `Microsoft.KeyVault` | holds every app's secrets (`use_key_vault=true`) |
+| **Role assignments** — AcrPull + Key Vault Secrets User per app identity, plus the deployer's Secrets Officer | `Microsoft.Authorization/roleAssignments` | let each app pull its image + read its secret (**this is grant #5 / Decision A**) |
+
+**Terraform state — authorized by `Storage Blob Data Contributor` (grant #3)**
+- Reads/writes the state blob in the pre-created state container (data-plane).
+
+Gated pieces (flags in `terraform.tfvars`): **Front Door** (`deploy_frontdoor`), the **Key Vault +
+secrets** (`use_key_vault`), and the **Container Apps** themselves (`*_image_pushed`, the two-phase
+apply). The on-site **DC/VM is not built in corporate** (`deploy_dc=false`). Full role list +
+scopes: `ROLE_SPEC.md`.
+
 ## Files
 | File | For | What |
 |------|-----|------|
