@@ -43,10 +43,16 @@ on the *whole* vault, so any app can read any app's secret. That's fine for vali
 production posture is likely **per-app scoping** (a vault per app, or secret-scoped grants).
 Flagged, not silently assumed.
 
-**Runtime dependency (finding).** A cloud app needs working DNS to reach the Key Vault / AAD
-endpoints. In this architecture the on-site DC serves VNet DNS (public via forwarder + on-prem);
-a container app cannot resolve Key Vault without it. (Also: changing a VNet's DNS requires
-recreating the Container Apps environment — it caches DNS at creation.)
+**Runtime dependency (a networking finding, not a role).** Reading a secret at runtime needs more
+than the RBAC grant. To fetch its secret, the app must **resolve DNS** for two *public* endpoints:
+Entra ID (`login.microsoftonline.com`, to get an access token) and the vault itself
+(`<name>.vault.azure.net`). This architecture points the cloud VNet's DNS at the **on-site domain
+controller** (so on-prem names resolve for LDAP), and the DC forwards public lookups to an upstream
+resolver. So Key Vault access quietly **depends on the DC / DNS path being up** — if it's down, the
+app can't even *find* the vault or Entra, regardless of its role grants. (We hit exactly this in an
+isolated, DC-less test — the container couldn't resolve `login.microsoftonline.com`.) Operational
+note: **changing a VNet's DNS servers requires recreating the Container Apps environment** — it
+reads the VNet DNS only once, at creation.
 
 ## Not covered by this deploy role (separate grants — flag for planning)
 - **CI image push + SPA upload (data-plane).** This deploy role is **control-plane only**. The
