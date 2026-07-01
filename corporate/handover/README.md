@@ -20,6 +20,16 @@ SP holds exactly what it needs to create these and nothing more.
 
 **App RG — authorized by the custom `Cloud Port Deploy` role (grant #1); the role *assignments* need `roleAssignments/write` (grant #5)**
 
+This RG is the **application tier** — everything that runs the apps and everything they depend on.
+The **compute** is a single shared Container Apps environment hosting one Container App per app.
+Around it sit the **supporting services** each app needs: the **ACR** that stores their images, a
+**Log Analytics** workspace that collects their logs, a **managed identity per app** (its runtime
+credential), a **storage account per app** that serves the SPA frontend, and the **shared Key
+Vault** holding their secrets. Fronting all of it is the **edge** — an **Azure Front Door** profile
++ **WAF**. Finally, the **role assignments** that wire each app's identity to the ACR (pull) and
+Key Vault (read) — plus the deployer's own secret-write grant — are created here too, which is the
+one thing that needs `roleAssignments/write` (grant #5). In detail:
+
 | Azure resource | Resource provider | What it's for |
 |---|---|---|
 | **Log Analytics workspace** | `Microsoft.OperationalInsights` | container logs + metrics |
