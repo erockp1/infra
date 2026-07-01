@@ -37,3 +37,10 @@ disco/keyvault/sp.env
 disco/last-apply*.log
 disco/keyvault/*.log
 .terraform-disco/
+
+# Corporate manifest-validation — real configs/creds/logs
+corporate/sp.env
+corporate/backend.corp.hcl
+corporate/corp.tfvars
+corporate/*.log
+.terraform-corp/

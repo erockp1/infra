@@ -1,0 +1,39 @@
+# Manifest-validation run in the NEW subscription. Copy to corp.tfvars (git-ignored)
+# and fill in the new sub/tenant IDs. This is the single source the Owner scripts
+# parse for subscription_id / tenant_id / name_prefix / location.
+#
+#   cp corporate/corp.tfvars.example corporate/corp.tfvars
+#
+# Scope: full manifest MINUS container-apps-with-image (no images needed) — network,
+# ACR, Log Analytics, identities, ACA env, SPA storage, Front Door + WAF, AcrPull.
+
+subscription_id = "<NEW_SUBSCRIPTION_ID>"
+tenant_id       = "<NEW_TENANT_ID>"
+name_prefix     = "corp"
+location        = "eastus"
+
+# Mirror corporate: RGs handed to you (pre-created by 00-prep.sh), referenced as data.
+create_resource_groups = false
+
+# FRESH sub: turn singletons ON so RP registration + budget are exercised FOR REAL
+# (closes discovery's same-sub blind spot). The SP is granted */register/action +
+# budgets/write to test whether it can self-register; if it can't, that's a finding.
+manage_subscription_singletons = true
+
+# Scope gates.
+deploy_dc              = false
+deploy_app             = true
+deploy_quicksignals    = true
+deploy_baldaydashboard = true   # frontdoor module references BOTH apps
+deploy_frontdoor       = true
+
+# No images: container apps stay count=0 (containerApps/write covered by the custom
+# role but not exercised here); identities, storage, ACR, ACA env, Front Door all build.
+app_image_pushed             = false
+quicksignals_image_pushed    = false
+baldaydashboard_image_pushed = false
+
+# Budget (created because manage_subscription_singletons=true).
+budget_alert_email = "erockp1@gmail.com"
+budget_amount      = 5
+budget_start_date  = "2026-06-01T00:00:00Z"

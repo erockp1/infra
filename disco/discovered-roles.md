@@ -24,6 +24,33 @@
 Plus subscription-scoped singletons (§ below), which corporate normally pre-owns.
 Rows 7–8 apply once secrets move to Key Vault (corporate); the rig uses inline secrets.
 
+## ✅ VALIDATED in a fresh subscription (2026-07-01)
+
+The mirror test (`../corporate/`) granted a zero-priv SP **exactly** this manifest — a
+**tight custom role, NOT `Contributor`** — and ran `terraform apply` **as the SP** against
+fresh state in an empty sub. Result: **clean apply, ZERO `AuthorizationFailed`.** The
+enumerated least-privilege set was complete on the first try (network, ACR, Log Analytics,
+identities, ACA env, SPA storage, **Front Door + WAF**, AcrPull via UAA, RP registration,
+budget). Confirmed empirically:
+- **`Contributor` is NOT required** — the tight `Cloud Port Deploy (app RG)` custom role suffices.
+- **WAF resource type = `Microsoft.Network/frontdoorWebApplicationFirewallPolicies`** (the
+  action added to the custom role — correct).
+- **RP registration IS SP-grantable** (not admin-only): `*/register/action` let the SP
+  self-register all providers. So corporate *can* delegate registration, or pre-register.
+- **`terraform destroy` as the SP** removed the whole surface cleanly (Front Door, ACA env,
+  ACR, identities, storage, budget, role assignments) — the custom role's `delete` actions
+  are validated too.
+- **Non-RBAC / singletons gotchas** (all point to `manage_subscription_singletons=false` for
+  corporate): `Microsoft.Consumption` is pre-registered even in a "fresh" sub (apply conflict
+  → import); on destroy, `azurerm_resource_provider_registration` calls
+  `Microsoft.<RP>/unregister/action`, which the singletons role (register-only) lacks — the
+  only destroy denials, and moot when corporate doesn't manage registrations via the SP; a
+  transient VNet-peering race clears on re-apply; budget start-date must be ≥ current month.
+
+**Honest scope:** this proves **RBAC-sufficiency** only. The validation sub has **no Azure
+Policy**; corporate will. Green here = *RBAC-proven*, not *corporate-ready* (Policy remains
+a corporate-only unknown).
+
 ## Baseline (set by `00-prep.sh`, prerequisites — not loop-discovered)
 
 | Grant | Scope |
@@ -157,7 +184,10 @@ access policies are the legacy model. Pick per corporate security's Key Vault st
 
 ## Custom role JSON (least-privilege alternative to `Contributor`)
 
-If security prefers a tight role over `Contributor` on the app RG:
+The tight app-RG role. `roleAssignments/*` is **split out** — delivered by a separate
+`User Access Administrator` grant (the sensitive item corporate negotiates), so this role
+is pure resource actions. Includes the **Cdn/WAF** actions (Front Door) that the first cut
+omitted (Front Door was covered by `Contributor` at the time).
 
 ```jsonc
 {
@@ -175,15 +205,29 @@ If security prefers a tight role over `Contributor` on the app RG:
     "Microsoft.App/managedEnvironments/*",
     "Microsoft.App/containerApps/*",
     "Microsoft.Storage/storageAccounts/*",
-    "Microsoft.Authorization/roleAssignments/read",
-    "Microsoft.Authorization/roleAssignments/write",   // <- the grant to negotiate
-    "Microsoft.Authorization/roleAssignments/delete"
+    "Microsoft.Cdn/profiles/*",                                  // Front Door (added)
+    "Microsoft.Network/frontdoorWebApplicationFirewallPolicies/*" // Front Door WAF (added; exact type pending validation)
   ],
   "AssignableScopes": [ "/subscriptions/<sub-id>/resourceGroups/<app-rg>" ]
 }
 ```
 
-For the network RG, `Network Contributor` is already minimal — no custom role needed.
-```jsonc
-// Network RG: built-in "Network Contributor" (4d97b98b-1d4f-4787-a291-c67834d212e7)
-```
+Delivered SEPARATELY (the grant to negotiate): `User Access Administrator` on the app RG,
+i.e. `Microsoft.Authorization/roleAssignments/{read,write,delete}` — for the AcrPull
+assignments. For the network RG, built-in `Network Contributor`
+(`4d97b98b-1d4f-4787-a291-c67834d212e7`) is already minimal.
+
+> **Status:** the Cdn/WAF actions are the harness's best enumeration from the observed
+> Front Door resources; the **corporate manifest-validation run** (`../corporate/`) confirms
+> the exact set (and the precise WAF resource type) by granting this role and applying.
+
+## Finding — `providers.tf` RP-registration list is incomplete
+
+`providers.tf` explicitly registers 7 providers (Network, Compute, App, ContainerRegistry,
+OperationalInsights, ManagedIdentity, Consumption) but **omits `Microsoft.Cdn` (Front Door),
+`Microsoft.Storage` (SPA + state), `Microsoft.KeyVault`, and `Microsoft.Insights`**. The rig
+worked only because that subscription already had them registered — the same-sub blind spot.
+A **fresh** subscription would fail "provider not registered" on Cdn/Storage. Corporate must
+either extend the explicit registration list or pre-register these four (they won't
+self-surface in an already-populated corporate sub either). The validation harness
+(`../corporate/00-prep.sh`) pre-registers them as Owner.
