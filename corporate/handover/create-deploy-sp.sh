@@ -114,7 +114,9 @@ grant "$R_BLOB"         "$STATE_CONTAINER_ID"             "Storage Blob Data Con
 if [[ -n "$KEY_VAULT_ID" ]]; then
   grant "$R_KV_SECRETS_OFFICER" "$KEY_VAULT_ID" "Key Vault Secrets Officer @ vault"
 else
-  echo "  (KEY_VAULT_ID not set — skipping Key Vault Secrets Officer; grant it when secrets move to Key Vault)"
+  echo "  (KEY_VAULT_ID not set — default: the deploy creates the shared vault itself"
+  echo "   (Microsoft.KeyVault/vaults/* is in the custom role) and self-grants Secrets Officer."
+  echo "   Set KEY_VAULT_ID only if an admin pre-creates a vault out-of-band.)"
 fi
 if [[ "$GRANT_ROLE_ASSIGNMENTS_WRITE" == "true" ]]; then
   grant "$R_UAA" "${SUB}/resourceGroups/${RG_APP}" "User Access Administrator @ $RG_APP"

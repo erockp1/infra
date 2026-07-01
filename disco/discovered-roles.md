@@ -22,7 +22,10 @@
 | 8 | **Key Vault Secrets User** (each app identity) | Key Vault | app reads its secret at runtime; assigned via #6 |
 
 Plus subscription-scoped singletons (§ below), which corporate normally pre-owns.
-Rows 7–8 apply once secrets move to Key Vault (corporate); the rig uses inline secrets.
+Rows 7–8 apply when `use_key_vault=true` — now **integrated into the modules + validated
+end-to-end** (see the Key Vault section below); the rig stays on inline secrets (flag default
+off). In the integrated model the deploy also needs `Microsoft.KeyVault/vaults/*` (creates the
+vault) and self-grants Secrets Officer via #6.
 
 ## ✅ VALIDATED in a fresh subscription (2026-07-01)
 

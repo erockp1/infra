@@ -62,13 +62,19 @@ declared intent / manifest of what the cloud needs to reach.
 
 ### 3. Secrets + CA trust → Key Vault
 The rig keeps the bind password in `terraform.tfvars` and bakes the CA into the image — both
-**test-only**. In corporate:
-- Add `azurerm_key_vault` + `azurerm_key_vault_secret` (or reference an existing vault).
-- Change the `azurerm_container_app` `secret` block in `modules/app/main.tf` from a literal
-  `value` to a **Key Vault reference** (`key_vault_secret_id` + the app's managed identity
-  granted `get` on the secret).
-- Source the **CA trust** from corporate's internal CA — either baked from their CA PEM at
-  image build, or mounted from Key Vault — instead of the rig CA output.
+**test-only**.
+- **Secrets → Key Vault: DONE (integrated + validated).** A shared RBAC-mode `azurerm_key_vault`
+  (in `modules/app`) holds every app's secrets; `modules/django_app` writes each app's
+  `azurerm_key_vault_secret`, grants the app identity **Key Vault Secrets User**, and switches
+  the container-app `secret` block to a **Key Vault reference** (`key_vault_secret_id` + the
+  identity). Gated by **`use_key_vault`** (default `false` = rig stays on inline secrets, zero
+  churn; `true` for corporate). Validated end-to-end incl. a running container resolving its
+  secret from the vault (see `disco/discovered-roles.md` → Key Vault, and `corporate/handover/`).
+  Deploy RBAC delta: `Microsoft.KeyVault/vaults/*` + the Secrets Officer/User grants via
+  `roleAssignments/write`. **Open corporate-security decision:** the shared vault gives every app
+  read of every secret — per-app scoping is the likely production posture.
+- **CA trust → still to do.** Source the LDAPS **CA trust** from corporate's internal CA (baked
+  from their CA PEM at image build, or mounted from Key Vault) instead of the rig CA output.
 
 ---
 

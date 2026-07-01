@@ -55,15 +55,18 @@ following up front, and the SP is scoped to them:
             Microsoft.Cdn; do
     az provider register --namespace "$rp" --wait
   done
-  # Add Microsoft.KeyVault once app secrets move to Key Vault.
+  # Add Microsoft.KeyVault when use_key_vault=true (secrets on the shared Key Vault).
   ```
   (Not needed for this scope: `Microsoft.Compute` — only if you ever build a VM;
   `Microsoft.Consumption`/`Microsoft.Insights` — budget/monitoring you own separately, and
   usually auto-registered.)
-- **Optionally a Key Vault** (pass its id as `KEY_VAULT_ID`) — **forward-looking only.** The
-  current Terraform has no Key Vault (it uses inline secrets); this applies once corporate adds
-  the Key Vault change. Its full grant set (control-plane + data-plane) is unresolved until then
-  — see the Key Vault note in ROLE_SPEC.md. Leave `KEY_VAULT_ID` empty for now.
+- **Key Vault — nothing to pre-create.** When secrets are on Key Vault (`use_key_vault=true`),
+  the **deploy creates the shared vault itself** (`Microsoft.KeyVault/vaults/*` is in the custom
+  role), self-grants Secrets Officer to write secrets, and grants each app identity Secrets User
+  to read them — all validated. So the admin does **not** pre-create a vault; just **pre-register
+  `Microsoft.KeyVault`** (above) and leave `KEY_VAULT_ID` empty. (Set `KEY_VAULT_ID` only for the
+  alternative posture where an admin pre-creates a vault outside the SP's control — see the Key
+  Vault note in ROLE_SPEC.md.)
 
 ### Decisions to settle before the admin runs the script
 These aren't resources — they're answers the admin needs first:
@@ -101,7 +104,7 @@ export SUBSCRIPTION_ID="<sub>"
 export RG_NET="rg-...-net"
 export RG_APP="rg-...-app"
 export STATE_CONTAINER_ID="/subscriptions/<sub>/resourceGroups/<rg>/providers/Microsoft.Storage/storageAccounts/<acct>/blobServices/default/containers/<container>"
-export KEY_VAULT_ID=""                       # set once Key Vault is in use
+export KEY_VAULT_ID=""                       # leave empty (deploy creates the vault); set only if an admin pre-creates one
 export GRANT_ROLE_ASSIGNMENTS_WRITE=false    # Decision A (see ROLE_SPEC.md)
 export CREATE_CLIENT_SECRET=true             # true prints a client secret; false = wire OIDC yourself
 
