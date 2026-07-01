@@ -8,11 +8,13 @@
 #   - (with --apply) creates that role assignment for the harness SP,
 #   - appends a row to discovered-roles.md.
 #
-#   ./disco/grant.sh            # dry-run: show denials + suggested az commands
+#   ./disco/grant.sh            # dry-run: show denials + the grant commands
 #   ./disco/grant.sh --apply    # actually grant the suggested roles
 #
-# Granularity is per-provider-area (a built-in role per provider) to keep cycles
-# low; the LEDGER keeps the exact actions, which are the real deliverable.
+# NOTE: `az role assignment create` is broken on az 2.87.0 (returns
+# MissingSubscription), so we grant via the raw REST API (`az rest` PUT), which
+# works. Granularity is per-provider-area; the LEDGER keeps the exact actions,
+# which are the real deliverable.
 # =============================================================================
 set -euo pipefail
 
@@ -25,21 +27,47 @@ APPLY=0
 
 [[ -f "$LOG" ]] || { echo "No $LOG — run ./disco/run-apply.sh first."; exit 1; }
 [[ -f "$HERE/sp.env" ]] && source "$HERE/sp.env"
-APP_ID="${ARM_CLIENT_ID:-<harness-sp-appId>}"
+OID="${DISCO_SP_OBJECT_ID:-}"
 
-# Map a denied action to the least-broad built-in role that unblocks it. The
-# ledger keeps the precise action; this is only to proceed to the next denial.
+# Map a denied action to the least-broad built-in role that unblocks it, and to
+# that role's definition GUID (stable across tenants). The ledger keeps the precise
+# action; the role is only to proceed to the next denial.
 suggest_role() {
   case "$1" in
     Microsoft.Network/*)                       echo "Network Contributor" ;;
     Microsoft.Storage/*)                       echo "Storage Account Contributor" ;;
     Microsoft.OperationalInsights/*)           echo "Log Analytics Contributor" ;;
     Microsoft.ManagedIdentity/*)               echo "Managed Identity Contributor" ;;
-    Microsoft.Authorization/roleAssignments/*) echo "Role Based Access Control Administrator" ;;
+    Microsoft.Authorization/roleAssignments/*) echo "User Access Administrator" ;;
     Microsoft.App/*|Microsoft.ContainerRegistry/*) echo "Contributor" ;;  # no dedicated built-in; refine in ledger
     Microsoft.Resources/*)                     echo "Reader" ;;
     *)                                         echo "Contributor" ;;       # fallback — REFINE
   esac
+}
+role_guid() {
+  case "$1" in
+    "Network Contributor")                     echo "4d97b98b-1d4f-4787-a291-c67834d212e7" ;;
+    "Storage Account Contributor")             echo "17d1049b-9a84-46fb-8f53-869881c3d3ab" ;;
+    "Log Analytics Contributor")               echo "92aaf0da-9dab-42b6-94a3-d43ce8d16293" ;;
+    "Managed Identity Contributor")            echo "e40ec5ca-96e0-45a2-b4ff-59039f2c2b59" ;;
+    "User Access Administrator")               echo "18d7d88d-d35e-4fb5-a5c3-7773c20a72d9" ;;
+    "Contributor")                             echo "b24988ac-6180-42a0-ab88-20f7382dd24c" ;;
+    "Reader")                                  echo "acdd72a7-3385-48ef-bd42-f606fba81ae7" ;;
+    *)                                         echo "" ;;
+  esac
+}
+
+# Grant a role to the SP at a scope, via the REST API (az role assignment create
+# is broken on az 2.87.0). Args: roleDefGuid scope
+put_ra() {
+  local guid="$1" scope="$2"
+  local sub ra
+  sub="$(echo "$scope" | sed -E 's#/subscriptions/([^/]+)/.*#\1#')"
+  ra="$(python -c 'import uuid;print(uuid.uuid4())')"
+  "$AZ" rest --method put \
+    --url "https://management.azure.com${scope}/providers/Microsoft.Authorization/roleAssignments/${ra}?api-version=2022-04-01" \
+    --body "{\"properties\":{\"roleDefinitionId\":\"/subscriptions/${sub}/providers/Microsoft.Authorization/roleDefinitions/${guid}\",\"principalId\":\"${OID}\",\"principalType\":\"ServicePrincipal\"}}" \
+    -o none
 }
 
 # Extract distinct (action, scope) pairs from the Azure error text.
@@ -61,18 +89,19 @@ for pair in "${PAIRS[@]}"; do
   ACTION="${pair%%$'\t'*}"
   SCOPE="${pair#*$'\t'}"
   ROLE="$(suggest_role "$ACTION")"
+  GUID="$(role_guid "$ROLE")"
   SHORT_SCOPE="$(echo "$SCOPE" | sed -E 's#.*/resourceGroups/#rg:/#')"
   echo "  action: $ACTION"
   echo "  scope : $SHORT_SCOPE"
-  echo "  unblock: az role assignment create --assignee $APP_ID --role \"$ROLE\" --scope \"$SCOPE\""
+  echo "  unblock with: $ROLE  (def $GUID)"
 
-  # Append to the ledger (running record -> custom role JSON).
   printf '| %s | %s | %s | %s |\n' "$ACTION" "$ROLE" "$SHORT_SCOPE" "$([[ $APPLY -eq 1 ]] && echo granted || echo suggested)" >> "$LEDGER"
 
   if [[ $APPLY -eq 1 ]]; then
+    [[ -n "$OID" ]] || { echo "  -> no DISCO_SP_OBJECT_ID in sp.env; cannot grant."; continue; }
+    [[ -n "$GUID" ]] || { echo "  -> no GUID mapped for '$ROLE'; grant manually."; continue; }
     echo "  -> granting..."
-    "$AZ" role assignment create --assignee "$APP_ID" --role "$ROLE" --scope "$SCOPE" >/dev/null \
-      && echo "     OK" || echo "     FAILED (check your own rights to assign at that scope)"
+    if put_ra "$GUID" "$SCOPE"; then echo "     OK"; else echo "     FAILED (check your rights to assign at that scope)"; fi
   fi
   echo
 done

@@ -33,5 +33,7 @@ tfplan
 disco/backend.disco.hcl
 disco/disco.tfvars
 disco/sp.env
+disco/keyvault/sp.env
 disco/last-apply*.log
+disco/keyvault/*.log
 .terraform-disco/

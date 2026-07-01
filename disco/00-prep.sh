@@ -67,15 +67,30 @@ RG_NET_SCOPE="/subscriptions/${SUB_ID}/resourceGroups/${RG_NET}"
 RG_APP_SCOPE="/subscriptions/${SUB_ID}/resourceGroups/${RG_APP}"
 TFSTATE_SCOPE="/subscriptions/${SUB_ID}/resourceGroups/${TFSTATE_RG}/providers/Microsoft.Storage/storageAccounts/${TFSTATE_ACCOUNT}/blobServices/default/containers/${TFSTATE_CONTAINER}"
 
-grant() { # role  scope
-  echo "  grant '$1' @ $2"
-  "$AZ" role assignment create --assignee "$APP_ID" --role "$1" --scope "$2" >/dev/null 2>&1 \
-    || echo "    (already present or pending)"
+# Built-in role definition GUIDs (stable across tenants).
+ROLE_READER="acdd72a7-3385-48ef-bd42-f606fba81ae7"
+ROLE_BLOB_CONTRIB="ba92f5b4-2d11-453d-a403-e96b0029c9fe"
+
+# Grant via the REST API: `az role assignment create` is broken on az 2.87.0
+# (MissingSubscription). Retries to ride out AAD propagation of the new SP.
+grant() { # roleGuid  scope
+  local guid="$1" scope="$2" ra attempt
+  ra="$(python -c 'import uuid;print(uuid.uuid4())')"
+  for attempt in 1 2 3 4 5; do
+    if "$AZ" rest --method put \
+      --url "https://management.azure.com${scope}/providers/Microsoft.Authorization/roleAssignments/${ra}?api-version=2022-04-01" \
+      --body "{\"properties\":{\"roleDefinitionId\":\"/subscriptions/${SUB_ID}/providers/Microsoft.Authorization/roleDefinitions/${guid}\",\"principalId\":\"${SP_OID}\",\"principalType\":\"ServicePrincipal\"}}" \
+      -o none 2>/dev/null; then
+      echo "  OK  @ $scope"; return 0
+    fi
+    echo "  ...retry $attempt (SP may still be propagating) @ $scope"; sleep 10
+  done
+  echo "  FAILED @ $scope — grant it manually or re-run."; return 1
 }
 echo "Baseline grants:"
-grant "Reader" "$RG_NET_SCOPE"
-grant "Reader" "$RG_APP_SCOPE"
-grant "Storage Blob Data Contributor" "$TFSTATE_SCOPE"
+grant "$ROLE_READER"        "$RG_NET_SCOPE"
+grant "$ROLE_READER"        "$RG_APP_SCOPE"
+grant "$ROLE_BLOB_CONTRIB"  "$TFSTATE_SCOPE"
 
 # --- 4. Emit ARM_* creds for run-apply.sh -----------------------------------
 cat > "$SP_ENV" <<EOF

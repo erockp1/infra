@@ -22,6 +22,18 @@ cd "$ROOT"
 ACTION="${1:-plan}"
 LOG="$HERE/last-apply.log"
 
+# CRITICAL ISOLATION: Terraform auto-loads ./terraform.tfvars (the RIG's real vars)
+# from the working dir, and any variable disco.tfvars doesn't set leaks through —
+# e.g. the rig's *_image_pushed=true makes it try to create container apps from
+# images that aren't in the disco ACR. Hide the rig tfvars for the duration so the
+# disco run is driven ONLY by disco.tfvars; restore on exit (even on error/^C).
+RIGVARS="$ROOT/terraform.tfvars"
+HIDDEN="$ROOT/terraform.tfvars.disco-hidden"
+if [[ -f "$RIGVARS" ]]; then
+  mv "$RIGVARS" "$HIDDEN"
+  trap 'mv "$HIDDEN" "$RIGVARS" 2>/dev/null || true' EXIT INT TERM
+fi
+
 # Auth as the SP (replaces az-CLI/Owner auth that masks missing perms today).
 [[ -f "$HERE/sp.env" ]] || { echo "Missing $HERE/sp.env — run ./disco/00-prep.sh first."; exit 1; }
 # shellcheck disable=SC1090

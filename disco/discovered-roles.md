@@ -1,83 +1,189 @@
-# Discovered roles — the running ledger
+# Discovered roles — the deliverable
 
-> The deliverable. Each loop iteration adds a row. When `run-apply.sh` finally
-> shows a clean plan/apply, the **union of the `Action` column** (plus the
-> baseline and the documented-not-surfaced sections) is the minimal RBAC the
-> corporate deploy principal needs — assemble it into the custom role JSON at the
-> bottom.
+> Result of running the permission-discovery harness (zero-priv SP, first pass:
+> network + substrate + one app) on **2026-06-30**, subscription
+> `13ea9848-c07f-4dff-ba3f-e3c7153390d7`. The harness applied the rig's root
+> Terraform as a no-privilege SP and granted only what each `AuthorizationFailed`
+> demanded, until a clean authorization path (no permission denials remained).
+>
+> This is the minimal RBAC the **corporate, non-Owner deploy principal** needs.
 
-## Baseline grants (set by `00-prep.sh`, not loop-discovered)
+## TL;DR — what to request in corporate
 
-These are required just to run Terraform as a non-Owner; they don't surface as
-denials because they're prerequisites to getting that far.
-
-| Grant | Scope | Why |
-|---|---|---|
-| `Reader` | `rg-disco-net` | Read the RG via `data.azurerm_resource_group.net` (else 404 looks like not-found) |
-| `Reader` | `rg-disco-app` | Read the RG via `data.azurerm_resource_group.app` |
-| `Storage Blob Data Contributor` | tfstate container | Read/write `disco.tfstate` (AAD-auth backend; mgmt-plane Owner does NOT grant blob data plane) |
-
-## Loop-discovered (appended by `grant.sh`)
-
-Each row is one denied control-plane write the harness hit. `Action` is the
-precise thing for the custom role; `Unblock role` is just the built-in granted to
-proceed.
-
-| Action | Unblock role | Scope | Status |
+| # | Grant | Scope | Notes |
 |---|---|---|---|
-<!-- grant.sh appends rows below this line -->
+| 1 | **Reader** | network RG | read the RG (data source); without it Azure 404s |
+| 2 | **Reader** | app RG | same |
+| 3 | **Storage Blob Data Contributor** | TF state **container** | AAD-auth backend; mgmt-plane Owner does NOT grant blob data plane |
+| 4 | **Network Contributor** | network RG | all `Microsoft.Network/*` writes |
+| 5 | **Contributor** | app RG | covers Log Analytics + ACR + identity + ACA env/apps + storage (see below) |
+| 6 | **`Microsoft.Authorization/roleAssignments/write`** | app RG | ⚠️ **the one to negotiate** — `User Access Administrator` / `RBAC Administrator`, or pre-create assignments out-of-band |
+| 7 | **Key Vault Secrets Officer** (deploy principal) | Key Vault (app RG) | write secrets via Terraform in **RBAC mode** — `Contributor` does NOT grant KV data-plane (see Key Vault pass) |
+| 8 | **Key Vault Secrets User** (each app identity) | Key Vault | app reads its secret at runtime; assigned via #6 |
 
-### Anticipated headline finding (expected on the first non-baseline iteration)
+Plus subscription-scoped singletons (§ below), which corporate normally pre-owns.
+Rows 7–8 apply once secrets move to Key Vault (corporate); the rig uses inline secrets.
 
-- **`Microsoft.Authorization/roleAssignments/write`** at the **ACR** scope (in
-  `rg-disco-app`). Both `modules/app` and `modules/django_app` self-create an
-  `AcrPull` assignment for their managed identity — and neither is gated by
-  `image_pushed`, so this surfaces even with no image. Corporate security commonly
-  **withholds** this action. **Flag for the security team**; the likely design
-  change is to pre-create the identities + AcrPull assignments out-of-band and have
-  Terraform reference them. Unblock role for the loop: `Role Based Access Control
-  Administrator` (or `User Access Administrator`).
+## Baseline (set by `00-prep.sh`, prerequisites — not loop-discovered)
 
-## Documented-not-surfaced (gated off via `manage_subscription_singletons=false`)
+| Grant | Scope |
+|---|---|
+| Reader | `rg-disco-net` |
+| Reader | `rg-disco-app` |
+| Storage Blob Data Contributor | `…/storageAccounts/altoptfn95qtf/blobServices/default/containers/tfstate` |
 
-These are **subscription-scoped** and already done in this sub, so the harness
-can't make them fail. Documented from provider docs; they belong in the corporate
-ask as **subscription-scoped** grants (or are handled by corporate pre-registering
-the RPs / owning the budget):
+## Loop-discovered control-plane writes
 
-| Action | Scope | Source |
-|---|---|---|
-| `Microsoft.Network/register/action` | subscription | `providers.tf` |
-| `Microsoft.Compute/register/action` | subscription | `providers.tf` |
-| `Microsoft.App/register/action` | subscription | `providers.tf` |
-| `Microsoft.ContainerRegistry/register/action` | subscription | `providers.tf` |
-| `Microsoft.OperationalInsights/register/action` | subscription | `providers.tf` |
-| `Microsoft.ManagedIdentity/register/action` | subscription | `providers.tf` |
-| `Microsoft.Consumption/register/action` | subscription | `providers.tf` |
-| `Microsoft.Consumption/budgets/write` | subscription | `budget.tf` |
+Each row is a write the zero-priv SP was denied until granted. `Granted role` is
+the built-in we used to proceed; `Actions covered` is what goes in a custom role.
 
-> Corporate almost always pre-registers RPs and **denies** the register action — in
-> which case the corporate apply runs with `manage_subscription_singletons=false`
-> too, and these drop out of scope entirely (see `CORPORATE_PORT.md`).
+| Provider area | Granted role | Scope | Actions covered |
+|---|---|---|---|
+| Network | **Network Contributor** | network RG | `Microsoft.Network/virtualNetworks/*`, `…/networkSecurityGroups/*`, `…/privateDnsZones/*` (+ subnets, peerings, vnet links, NSG associations) |
+| Log Analytics | **Contributor** (app RG) | app RG | `Microsoft.OperationalInsights/workspaces/write` |
+| Container Registry | **Contributor** (app RG) | app RG | `Microsoft.ContainerRegistry/registries/write` |
+| Managed Identity | **Contributor** (app RG) | app RG | `Microsoft.ManagedIdentity/userAssignedIdentities/write` (+ `…/assign/action`) |
+| Container Apps | **Contributor** (app RG) | app RG | `Microsoft.App/managedEnvironments/write`, `Microsoft.App/containerApps/write` |
+| Storage (SPA) | **Contributor** (app RG) | app RG | `Microsoft.Storage/storageAccounts/write` |
+| **Front Door + WAF** ✅ | **Contributor** (app RG) | app RG | `Microsoft.Cdn/profiles/*` (profile, endpoints, originGroups, origins, routes, securityPolicies) + the Front Door WAF policy — **verified: 17 resources created clean, no new role** |
+| **Role assignment** | **User Access Administrator** | app RG | **`Microsoft.Authorization/roleAssignments/write`** |
 
-## Custom role JSON (assemble when the loop is clean)
+### Why `Contributor` for the app RG (and the alternative)
+
+ACR and Container Apps have **no narrow built-in control-plane role**, and their
+resources don't pre-exist to scope a grant to — so the practical answer for the app
+RG is `Contributor`. Log Analytics / Managed Identity / Storage all have narrower
+roles, but they're **subsets of `Contributor`**, so once ACR/ACA force `Contributor`
+they're redundant. If security wants least-privilege instead of `Contributor`, use
+the **custom role** at the bottom (enumerates exactly the actions above).
+
+### ⚠️ The headline finding — `roleAssignments/write`
+
+The app modules self-create an **AcrPull** assignment for each app's managed identity
+(`modules/app/main.tf:53`, `modules/django_app/main.tf:44`). `Contributor` excludes
+`Microsoft.Authorization/roleAssignments/write`, so this failed loudly — exactly the
+grant corporate security most often **withholds**. Two resolutions:
+1. Grant `User Access Administrator` (or `RBAC Administrator`) on the app RG, **or**
+2. **Pre-create** the identities + AcrPull assignments out-of-band (privileged
+   one-time step) and have Terraform reference them — so the deploy principal never
+   needs `roleAssignments/write`.
+
+## Documented-not-surfaced — subscription-scoped singletons
+
+Gated off for discovery (`manage_subscription_singletons=false`); they no-op in a sub
+where the RPs are already registered, so they can't fail. They need **subscription**
+scope:
+
+| Action | Source |
+|---|---|
+| `Microsoft.{Network,Compute,App,ContainerRegistry,OperationalInsights,ManagedIdentity,Consumption}/register/action` | `providers.tf` |
+| `Microsoft.Consumption/budgets/write` | `budget.tf` |
+
+Corporate almost always pre-registers RPs and **denies** the register action → run
+there with `manage_subscription_singletons=false` too, and let corporate own the
+budget. (See `CORPORATE_PORT.md`.)
+
+## Coverage status
+
+- **Network + substrate + ACR + both apps' identities/SPA + Front Door + WAF:**
+  ✅ **verified** — reached a clean `terraform apply` (`17 added, 0 changed,
+  0 destroyed`, no permission denials) as the zero-priv SP with exactly the grants
+  above. The granted set is both **necessary** (each came from a denial) and
+  **sufficient** (clean apply).
+- **Container Apps — both writes authorized under `Contributor` (app RG):**
+  - `Microsoft.App/managedEnvironments/write` — **created clean** (`cae-disco`).
+  - `Microsoft.App/containerApps/write` — **passed RBAC.** A run where an image flag
+    leaked `image_pushed=true` attempted `ca-disco-baldaydashboard`; the create was
+    authorized and only failed downstream on image resolution
+    (`failed to resolve registry … baldaydashboard:2`), **not** an `AuthorizationFailed`.
+    A 403 would have appeared here if the action were denied; it wasn't.
+- **DC / VM** (`deploy_dc=true` → `Microsoft.Compute/*`): **intentionally skipped.**
+  N/A for corporate — they point at the real `ALTOP-DC01` and build no DC.
+
+## Known gaps — things this harness structurally could NOT capture
+
+The harness runs the **rig's** Terraform; corporate adds resources the rig lacks.
+These are NOT in the verified manifest above:
+
+1. **Key Vault** — the rig uses inline test secrets; corporate moves secrets + CA
+   trust into Key Vault (`CORPORATE_PORT.md §3`). Captured separately in the Key Vault
+   pass below.
+2. **Subscription singletons** (RP registration + budget) — gated off; **documented
+   from spec, not empirically proven** (can't fail in a sub where they're already done).
+3. **CI/CD data-plane** — pushing images (**`AcrPush`** on the ACR) and uploading the
+   SPA to `$web` (**`Storage Blob Data Contributor`** on each app storage) happen
+   *outside* Terraform (docker push / `az storage blob upload`), so the deploy-RBAC
+   harness never touches them. The pipeline identity needs them.
+4. **DC / VM** (`Microsoft.Compute/*`) — skipped by instruction (N/A for corporate).
+
+## Key Vault pass (RBAC-authorization mode)
+
+> Captured with a focused standalone deploy (Key Vault + app identity + secret) as a
+> fresh zero-priv SP, mirroring the corporate secrets structural change. **Mode
+> matters:** RBAC-authorization mode (Azure's secure default) is assumed; access-policy
+> mode avoids the deployer data-plane grant (see note).
+
+**Verified** — reached a clean apply (vault + identity + Secrets-User assignment +
+secret) as a fresh zero-priv SP. Sequence of denials:
+
+| Step | Denied action / error | Grant to proceed | Note |
+|---|---|---|---|
+| Create vault | `Microsoft.KeyVault/vaults/write` | **Contributor** (app RG) — already have | control-plane, covered |
+| App identity | `Microsoft.ManagedIdentity/userAssignedIdentities/write` | Contributor | already known |
+| Grant identity Secrets User | `Microsoft.Authorization/roleAssignments/write` | UAA / RBAC Admin | the headline again |
+| **Write the secret** | **403 `ForbiddenByRbac`** on `…/secrets/getSecret`+`setSecret` (DATA plane) | **`Key Vault Secrets Officer` on the vault, for the DEPLOY principal** | ⚠️ **NEW** — `Contributor` does **not** grant Key Vault data-plane |
+| App reads secret at runtime | (n/a at deploy time) | **`Key Vault Secrets User`** on the app identity | assigned via the `roleAssignments/write` above |
+
+**Net-new for corporate (beyond the main manifest):**
+1. **`Key Vault Secrets Officer`** — the **deploy principal**, scoped to the vault
+   (or app RG). Required to create/update secrets via Terraform **in RBAC mode**.
+2. **`Key Vault Secrets User`** — **each app identity**, scoped to the vault (a role
+   assignment → the same `roleAssignments/write` already flagged).
+3. Vault **control-plane** (`Microsoft.KeyVault/vaults/*`) — already covered by
+   `Contributor` on the app RG.
+
+**Mode note.** This is **RBAC-authorization mode** (`enable_rbac_authorization=true`,
+Azure's recommended mode). In **access-policy mode** the deployer instead sets an
+`access_policy` block (control-plane `…/vaults/accessPolicies/write`, covered by
+`Contributor`) and **no separate deployer data-plane role is needed** — simpler, but
+access policies are the legacy model. Pick per corporate security's Key Vault standard.
+
+## Operational notes from this run (not permission findings)
+
+- `az role assignment create` is **broken on az 2.87.0** (`MissingSubscription`); the
+  harness scripts grant via the raw REST API (`az rest` PUT) instead.
+- The ACA env hit a transient **eastus capacity** error (`AKSCapacityHeavyUsage`) — a
+  Microsoft regional issue, not RBAC. All permission denials were cleared regardless.
+
+## Custom role JSON (least-privilege alternative to `Contributor`)
+
+If security prefers a tight role over `Contributor` on the app RG:
 
 ```jsonc
 {
-  "Name": "Cloud Port Deploy (minimal)",
+  "Name": "Cloud Port Deploy (app RG)",
   "IsCustom": true,
-  "Description": "Minimal control-plane actions to deploy the Cloud Port app surface into pre-provisioned RGs.",
+  "Description": "Minimal control-plane actions to deploy the Cloud Port app surface into a pre-provisioned RG.",
   "Actions": [
-    // <- paste the union of the Action column here, e.g.:
-    // "Microsoft.Network/virtualNetworks/*",
-    // "Microsoft.OperationalInsights/workspaces/*",
-    // "Microsoft.ContainerRegistry/registries/*",
-    // "Microsoft.App/managedEnvironments/*",
-    // "Microsoft.App/containerApps/*",
-    // "Microsoft.ManagedIdentity/userAssignedIdentities/*",
-    // "Microsoft.Storage/storageAccounts/*",
-    // "Microsoft.Authorization/roleAssignments/write"   // <- the one to negotiate
+    "Microsoft.Resources/subscriptions/resourceGroups/read",
+    "Microsoft.OperationalInsights/workspaces/*",
+    "Microsoft.ContainerRegistry/registries/*",
+    "Microsoft.ManagedIdentity/userAssignedIdentities/read",
+    "Microsoft.ManagedIdentity/userAssignedIdentities/write",
+    "Microsoft.ManagedIdentity/userAssignedIdentities/delete",
+    "Microsoft.ManagedIdentity/userAssignedIdentities/assign/action",
+    "Microsoft.App/managedEnvironments/*",
+    "Microsoft.App/containerApps/*",
+    "Microsoft.Storage/storageAccounts/*",
+    "Microsoft.Authorization/roleAssignments/read",
+    "Microsoft.Authorization/roleAssignments/write",   // <- the grant to negotiate
+    "Microsoft.Authorization/roleAssignments/delete"
   ],
   "AssignableScopes": [ "/subscriptions/<sub-id>/resourceGroups/<app-rg>" ]
 }
+```
+
+For the network RG, `Network Contributor` is already minimal — no custom role needed.
+```jsonc
+// Network RG: built-in "Network Contributor" (4d97b98b-1d4f-4787-a291-c67834d212e7)
 ```
