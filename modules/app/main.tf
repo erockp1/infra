@@ -153,3 +153,47 @@ resource "azurerm_container_app" "binder" {
 
   depends_on = [azurerm_role_assignment.acr_pull]
 }
+
+# ===========================================================================
+# Shared Key Vault (use_key_vault=true) — one vault for ALL apps' secrets,
+# RBAC-authorization mode. Each app's managed identity is granted Key Vault
+# Secrets User on THIS vault in modules/django_app (so every app can read every
+# secret in the shared vault). Whether that shared-read model is right for
+# production, or whether to scope per-app (a vault per app, or secret-scoped
+# grants), is a DEFERRED corporate-security decision — flagged here and in
+# ROLE_SPEC.md / disco/discovered-roles.md, not a silent default.
+# All resources are gated off (count=0) when use_key_vault=false → rig zero-churn.
+# ===========================================================================
+data "azurerm_client_config" "current" {}
+
+resource "azurerm_key_vault" "shared" {
+  count                      = var.use_key_vault ? 1 : 0
+  name                       = substr("kv${var.name_prefix}${var.unique_suffix}", 0, 24)
+  resource_group_name        = local.rg_name
+  location                   = local.rg_location
+  tenant_id                  = var.tenant_id
+  sku_name                   = "standard"
+  rbac_authorization_enabled = true
+  purge_protection_enabled   = false
+  soft_delete_retention_days = 7
+  tags                       = var.tags
+}
+
+# The deployer (the principal running Terraform — the SP in cloud) needs Key Vault
+# Secrets Officer to WRITE secrets in RBAC mode. Self-granted here; requires the
+# deployer to hold roleAssignments/write (Decision A1 in the handover).
+resource "azurerm_role_assignment" "deployer_secrets_officer" {
+  count                = var.use_key_vault ? 1 : 0
+  scope                = azurerm_key_vault.shared[0].id
+  role_definition_name = "Key Vault Secrets Officer"
+  principal_id         = data.azurerm_client_config.current.object_id
+}
+
+# RBAC data-plane propagation is not immediate; wait before the per-app secret
+# writes (which live in modules/django_app and run after this module via the
+# root's `depends_on = [module.app]`).
+resource "time_sleep" "kv_rbac" {
+  count           = var.use_key_vault ? 1 : 0
+  create_duration = "90s"
+  depends_on      = [azurerm_role_assignment.deployer_secrets_officer]
+}

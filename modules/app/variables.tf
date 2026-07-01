@@ -33,6 +33,24 @@ variable "acr_name" {
   description = "Globally-unique ACR name (prefix + random suffix)."
 }
 
+variable "tenant_id" {
+  type        = string
+  description = "Azure AD tenant ID (for the shared Key Vault)."
+  default     = ""
+}
+
+variable "unique_suffix" {
+  type        = string
+  description = "Random suffix for the globally-unique Key Vault name."
+  default     = ""
+}
+
+variable "use_key_vault" {
+  type        = bool
+  description = "true = create a shared Key Vault (RBAC mode) in this substrate and let the deployer write secrets. false = no Key Vault (rig default; secrets stay inline)."
+  default     = false
+}
+
 variable "acr_sku" {
   type        = string
   description = "ACR SKU."

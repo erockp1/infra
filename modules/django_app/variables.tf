@@ -80,6 +80,18 @@ variable "extra_env" {
   default     = {}
 }
 
+variable "use_key_vault" {
+  type        = bool
+  description = "true = store this app's secrets in the shared Key Vault and reference them from the container app (identity granted Key Vault Secrets User). false = inline secret values (rig default)."
+  default     = false
+}
+
+variable "key_vault_id" {
+  type        = string
+  description = "Shared Key Vault resource ID (from module.app). Required when use_key_vault=true."
+  default     = null
+}
+
 variable "ldap_bind_password" {
   type        = string
   description = "LDAP service/bind account password, injected as the secret env LDAP_BIND_PASSWORD. Null = omit."

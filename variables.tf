@@ -96,6 +96,12 @@ variable "manage_subscription_singletons" {
   default     = true
 }
 
+variable "use_key_vault" {
+  type        = bool
+  description = "true = provision a shared Key Vault (RBAC mode) and source all app secrets from it. false (rig default) = inline secret values, no Key Vault (zero-churn)."
+  default     = false
+}
+
 # --- Budget / cost guardrail (Chunk 0) -------------------------------------
 variable "budget_alert_email" {
   type        = string

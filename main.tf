@@ -106,6 +106,11 @@ module "app" {
   app_image_tag    = var.app_image_tag
   app_image_pushed = var.app_image_pushed
 
+  # Shared Key Vault substrate (gated by use_key_vault; off = rig zero-churn).
+  tenant_id     = var.tenant_id
+  unique_suffix = random_string.suffix.result
+  use_key_vault = var.use_key_vault
+
   dc_fqdn               = local.dc_fqdn
   base_dn               = var.base_dn
   domain_realm          = var.domain_realm
@@ -139,6 +144,8 @@ module "quicksignals" {
   acr_login_server             = module.app[0].acr_login_server
   acr_id                       = module.app[0].acr_id
   unique_suffix                = random_string.suffix.result
+  key_vault_id                 = module.app[0].key_vault_id
+  use_key_vault                = var.use_key_vault
 
   image_tag         = var.quicksignals_image_tag
   image_pushed      = var.quicksignals_image_pushed
@@ -210,6 +217,8 @@ module "baldaydashboard" {
   acr_login_server             = module.app[0].acr_login_server
   acr_id                       = module.app[0].acr_id
   unique_suffix                = random_string.suffix.result
+  key_vault_id                 = module.app[0].key_vault_id
+  use_key_vault                = var.use_key_vault
 
   image_tag         = var.baldaydashboard_image_tag
   image_pushed      = var.baldaydashboard_image_pushed

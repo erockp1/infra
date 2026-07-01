@@ -143,6 +143,20 @@ These are NOT in the verified manifest above:
    harness never touches them. The pipeline identity needs them.
 4. **DC / VM** (`Microsoft.Compute/*`) — skipped by instruction (N/A for corporate).
 
+## Key Vault — now INTEGRATED into the modules + runtime-validated (2026-07-01)
+
+The isolated pass below discovered the KV RBAC. Key Vault is now **wired into the real modules**
+(`modules/app` shared vault + `modules/django_app` per-app secrets/grants, gated by
+`use_key_vault`, default off = rig zero-churn) and **validated end-to-end** in an isolated rig-sub
+run (`kvval/`): shared RBAC-mode vault created; deployer self-granted `Key Vault Secrets Officer`
+(+ ~90s propagation wait) and wrote each app's secret; app identity granted `Key Vault Secrets
+User`; and — the runtime read path — a **running container resolved `DJANGO_SECRET_KEY` from the
+vault** (SHA matched the stored value). Deploy role adds `Microsoft.KeyVault/vaults/*`; the
+data-plane Secrets Officer/User come via `roleAssignments/write` (so KV needs Decision A1).
+**Deferred security decision:** the shared vault gives every app read of every secret — per-app
+scoping is the likely production posture. **Finding:** container apps need working VNet DNS (the
+on-site DC) to reach KV/AAD, and changing VNet DNS requires recreating the ACA environment.
+
 ## Key Vault pass (RBAC-authorization mode)
 
 > Captured with a focused standalone deploy (Key Vault + app identity + secret) as a

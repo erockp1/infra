@@ -18,5 +18,11 @@ terraform {
       source  = "hashicorp/local"
       version = "~> 2.5"
     }
+    # Used only by the shared Key Vault path (use_key_vault=true): a propagation
+    # wait between the deployer's Secrets Officer grant and the secret writes.
+    time = {
+      source  = "hashicorp/time"
+      version = "~> 0.12"
+    }
   }
 }

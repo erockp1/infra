@@ -44,3 +44,9 @@ corporate/backend.corp.hcl
 corporate/corp.tfvars
 corporate/*.log
 .terraform-corp/
+
+# Integrated Key Vault validation (kvval/) — real config/state/logs
+kvval/backend.hcl
+kvval/kvval.tfvars
+kvval/*.log
+.terraform-kvval/

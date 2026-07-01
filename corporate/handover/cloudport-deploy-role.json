@@ -1,0 +1,26 @@
+{
+  "Name": "Cloud Port Deploy (app RG)",
+  "IsCustom": true,
+  "Description": "Least-privilege control-plane role to deploy the Cloud Port application surface (Container Apps, ACR, Log Analytics, managed identities, SPA storage, Front Door + WAF) into a pre-provisioned resource group. Excludes role-assignment writes and Key Vault data-plane by design (granted separately). Empirically validated: a zero-privilege SP with exactly this role plus the companion grants reached a clean 'terraform apply' with zero AuthorizationFailed.",
+  "Actions": [
+    "Microsoft.Resources/subscriptions/resourceGroups/read",
+    "Microsoft.OperationalInsights/workspaces/*",
+    "Microsoft.ContainerRegistry/registries/*",
+    "Microsoft.ManagedIdentity/userAssignedIdentities/read",
+    "Microsoft.ManagedIdentity/userAssignedIdentities/write",
+    "Microsoft.ManagedIdentity/userAssignedIdentities/delete",
+    "Microsoft.ManagedIdentity/userAssignedIdentities/assign/action",
+    "Microsoft.App/managedEnvironments/*",
+    "Microsoft.App/containerApps/*",
+    "Microsoft.Storage/storageAccounts/*",
+    "Microsoft.Cdn/profiles/*",
+    "Microsoft.Network/frontdoorWebApplicationFirewallPolicies/*",
+    "Microsoft.KeyVault/vaults/*"
+  ],
+  "NotActions": [],
+  "DataActions": [],
+  "NotDataActions": [],
+  "AssignableScopes": [
+    "/subscriptions/REPLACE_WITH_SUBSCRIPTION_ID"
+  ]
+}

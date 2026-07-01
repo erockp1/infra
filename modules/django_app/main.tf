@@ -47,6 +47,36 @@ resource "azurerm_role_assignment" "acr_pull" {
   principal_id         = azurerm_user_assigned_identity.app.principal_id
 }
 
+# --- Shared Key Vault wiring (use_key_vault=true) ---------------------------
+# SECURITY NOTE — DEFERRED DECISION: this grants the app's identity Key Vault
+# Secrets User on the WHOLE shared vault, so every app can read every app's
+# secret. That shared-read model is fine for this validation but is NOT the
+# assumed production posture — per-app scoping (a vault per app, or secret-scoped
+# grants) is the likely corporate-security call. Flagged, not silently defaulted.
+resource "azurerm_role_assignment" "kv_secrets_user" {
+  count                = var.use_key_vault ? 1 : 0
+  scope                = var.key_vault_id
+  role_definition_name = "Key Vault Secrets User"
+  principal_id         = azurerm_user_assigned_identity.app.principal_id
+}
+
+# This app's secrets, written into the shared vault. The deployer's Secrets
+# Officer grant + RBAC-propagation wait live in module.app; ordering is via the
+# root's `depends_on = [module.app]` on this module.
+resource "azurerm_key_vault_secret" "django" {
+  count        = var.use_key_vault ? 1 : 0
+  name         = "${var.app_name}-django-secret-key"
+  value        = var.django_secret_key
+  key_vault_id = var.key_vault_id
+}
+
+resource "azurerm_key_vault_secret" "ldap" {
+  count        = (var.use_key_vault && var.ldap_bind_password != null) ? 1 : 0
+  name         = "${var.app_name}-ldap-bind-password"
+  value        = var.ldap_bind_password
+  key_vault_id = var.key_vault_id
+}
+
 # --- The app (created only once its image is in ACR) ------------------------
 resource "azurerm_container_app" "app" {
   count = var.image_pushed ? 1 : 0
@@ -68,16 +98,39 @@ resource "azurerm_container_app" "app" {
     identity = azurerm_user_assigned_identity.app.id
   }
 
-  secret {
-    name  = "django-secret-key"
-    value = var.django_secret_key
-  }
-
+  # Secrets — inline literal values (use_key_vault=false; the rig default). The
+  # env blocks below reference these by secret_name in BOTH modes, unchanged.
   dynamic "secret" {
-    for_each = var.ldap_bind_password == null ? [] : [1]
+    for_each = var.use_key_vault ? [] : [1]
+    content {
+      name  = "django-secret-key"
+      value = var.django_secret_key
+    }
+  }
+  dynamic "secret" {
+    for_each = (!var.use_key_vault && var.ldap_bind_password != null) ? [1] : []
     content {
       name  = "ldap-bind-password"
       value = var.ldap_bind_password
+    }
+  }
+
+  # Secrets — Key Vault references (use_key_vault=true). Same secret NAMES, so the
+  # env references are unchanged; only the source becomes the shared vault.
+  dynamic "secret" {
+    for_each = var.use_key_vault ? [1] : []
+    content {
+      name                = "django-secret-key"
+      key_vault_secret_id = azurerm_key_vault_secret.django[0].id
+      identity            = azurerm_user_assigned_identity.app.id
+    }
+  }
+  dynamic "secret" {
+    for_each = (var.use_key_vault && var.ldap_bind_password != null) ? [1] : []
+    content {
+      name                = "ldap-bind-password"
+      key_vault_secret_id = azurerm_key_vault_secret.ldap[0].id
+      identity            = azurerm_user_assigned_identity.app.id
     }
   }
 
@@ -159,5 +212,10 @@ resource "azurerm_container_app" "app" {
     ignore_changes = [template[0].container[0].image]
   }
 
-  depends_on = [azurerm_role_assignment.acr_pull]
+  depends_on = [
+    azurerm_role_assignment.acr_pull,
+    azurerm_role_assignment.kv_secrets_user,
+    azurerm_key_vault_secret.django,
+    azurerm_key_vault_secret.ldap,
+  ]
 }

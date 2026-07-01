@@ -23,6 +23,11 @@ output "environment_id" {
   value = azurerm_container_app_environment.this.id
 }
 
+output "key_vault_id" {
+  description = "Shared Key Vault resource ID (null when use_key_vault=false)."
+  value       = var.use_key_vault ? azurerm_key_vault.shared[0].id : null
+}
+
 output "environment_default_domain" {
   value = azurerm_container_app_environment.this.default_domain
 }
