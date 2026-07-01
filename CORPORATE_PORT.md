@@ -60,6 +60,20 @@ real one via `dc_fqdn` (`<dc_hostname>.<domain_realm>`). The DC-subnet NSG rules
 inbound) become rules corporate applies on their side of the link; keep them as the
 declared intent / manifest of what the cloud needs to reach.
 
+### 2a. Cloud DNS — decouple from the DC (`decouple_cloud_dns`, a corporate decision)
+By default the cloud VNet uses the DC as its DNS server, so **all** lookups (incl. public —
+Key Vault, Entra, ACR, Storage) forward through the DC. That couples cloud-native DNS to the
+DC + hybrid link and adds latency. **`decouple_cloud_dns = true`** (implemented + validated)
+switches the cloud VNet to **Azure-default DNS** for public names and pins the DC FQDN via a
+private-zone A record — so only AD name resolution depends on the DC.
+- This is **option B** — it fits a **single DC referenced by FQDN** (today's explicit `LDAP_HOST`).
+- If corporate AD needs standard **SRV-based DC discovery** (multiple DCs), use **option A**: an
+  **Azure DNS Private Resolver + forwarding ruleset** (conditional-forward the AD zone to real DNS,
+  default the rest to Azure DNS). Not yet built — the likely corporate upgrade.
+- **Build-time constraint:** the Container Apps env reads VNet DNS **only at creation** — decide B
+  vs A **before** building the corporate ACA env (changing it later means recreating the env).
+- **Ask corporate AD:** a named DC (B), or SRV discovery (A)?
+
 ### 3. Secrets + CA trust → Key Vault
 The rig keeps the bind password in `terraform.tfvars` and bakes the CA into the image — both
 **test-only**.

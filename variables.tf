@@ -102,6 +102,12 @@ variable "use_key_vault" {
   default     = false
 }
 
+variable "decouple_cloud_dns" {
+  type        = bool
+  description = "Cloud-VNet DNS strategy. false (rig default) = cloud VNet uses the DC as its DNS server (all lookups, incl. public, forward through the DC). true = cloud VNet uses Azure-default DNS for public/Azure names and resolves the DC's FQDN via a pinned A record in the private DNS zone — so cloud-native DNS no longer depends on the DC. NOTE: option B (single DC by name); standard multi-DC AD SRV discovery needs a resolver + conditional forwarding (option A)."
+  default     = false
+}
+
 # --- Budget / cost guardrail (Chunk 0) -------------------------------------
 variable "budget_alert_email" {
   type        = string

@@ -58,3 +58,21 @@ variable "domain_realm" {
   type        = string
   description = "AD realm — also the private DNS zone name."
 }
+
+variable "decouple_cloud_dns" {
+  type        = bool
+  description = "false (default) = cloud VNet uses vnet_dns_servers (the DC) for all lookups. true = cloud VNet uses Azure-default DNS + a pinned A record for the DC FQDN, so public/Azure name resolution no longer depends on the DC."
+  default     = false
+}
+
+variable "dc_hostname" {
+  type        = string
+  description = "DC short hostname (the A-record name in the realm zone when decouple_cloud_dns=true)."
+  default     = ""
+}
+
+variable "dc_static_ip" {
+  type        = string
+  description = "DC private IP (the A-record value when decouple_cloud_dns=true)."
+  default     = ""
+}

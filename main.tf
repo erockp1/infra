@@ -39,6 +39,12 @@ module "network" {
   vnet_dns_servers = [var.dc_static_ip]
   domain_realm     = var.domain_realm
 
+  # DNS decoupling (option B, gated): when true, the cloud VNet uses Azure-default
+  # DNS + a pinned A record for the DC FQDN instead of routing all lookups via the DC.
+  decouple_cloud_dns = var.decouple_cloud_dns
+  dc_hostname        = var.dc_hostname
+  dc_static_ip       = var.dc_static_ip
+
   depends_on = [azurerm_resource_provider_registration.network]
 }
 

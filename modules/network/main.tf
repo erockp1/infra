@@ -28,8 +28,11 @@ resource "azurerm_virtual_network" "cloud" {
   location            = local.rg_location
   resource_group_name = local.rg_name
   address_space       = [var.cloud_vnet_cidr]
-  dns_servers         = var.vnet_dns_servers
-  tags                = var.tags
+  # Default: DC serves all cloud DNS. Decoupled: Azure-default DNS for public/Azure
+  # names; the DC FQDN resolves via the pinned A record below. (Only the CLOUD VNet
+  # decouples — the on-prem VNet keeps the DC as its resolver.)
+  dns_servers = var.decouple_cloud_dns ? [] : var.vnet_dns_servers
+  tags        = var.tags
 }
 
 # Dedicated, delegated subnet for the Container Apps environment. Left EMPTY of
@@ -104,6 +107,19 @@ resource "azurerm_private_dns_zone" "realm" {
   name                = var.domain_realm
   resource_group_name = local.rg_name
   tags                = var.tags
+}
+
+# When cloud DNS is decoupled from the DC (decouple_cloud_dns=true), pin the DC's
+# FQDN here so the cloud VNet — now on Azure-default DNS — still resolves it
+# (dc_hostname.domain_realm -> dc_static_ip). Azure-provided DNS answers this for
+# VNets linked to the zone. Gated off by default -> rig zero-churn.
+resource "azurerm_private_dns_a_record" "dc" {
+  count               = var.decouple_cloud_dns ? 1 : 0
+  name                = var.dc_hostname
+  zone_name           = azurerm_private_dns_zone.realm.name
+  resource_group_name = local.rg_name
+  ttl                 = 300
+  records             = [var.dc_static_ip]
 }
 
 resource "azurerm_private_dns_zone_virtual_network_link" "cloud" {
