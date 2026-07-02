@@ -462,3 +462,43 @@ variable "baldaydashboard_front_door_id" {
   description = "Front Door resource_guid -> BalDayDashboard's FRONT_DOOR_ID (origin lock). Two-phase, like quicksignals_front_door_id."
   default     = ""
 }
+
+# --- Entra External ID / CIAM prototype (Chunk 9) --------------------------
+# A standalone, gated proof of a second identity source (Cognito-equivalent user
+# pool) for non-AD users. Module creates ONLY the external tenant; the in-tenant
+# objects + demo app are driven by scripts/entra_setup.sh + validate/entra/.
+variable "deploy_entra" {
+  type        = bool
+  description = "Gate Chunk 9 (Entra External ID / CIAM external tenant). Default false = zero-churn. NOTE: creating the tenant needs a DELEGATED USER token — apply under `az login` as a user, not an SP."
+  default     = false
+}
+
+variable "rg_identity_name" {
+  type        = string
+  description = "RG holding the ciamDirectories resource. Null -> rg-<prefix>-identity."
+  default     = null
+}
+
+variable "entra_tenant_domain_prefix" {
+  type        = string
+  description = "Initial domain prefix for the external tenant -> <prefix>.onmicrosoft.com (must be globally unique across Entra). 1-10 lowercase alphanumerics (azapi caps <prefix>.onmicrosoft.com at 26 chars). e.g. altopxNNNN."
+  default     = ""
+}
+
+variable "entra_tenant_display_name" {
+  type        = string
+  description = "Display name for the external tenant."
+  default     = "Altop External Access (POC)"
+}
+
+variable "entra_tenant_country_code" {
+  type        = string
+  description = "ISO 3166-1 alpha-2 country code fixing the tenant's (immutable) data residency."
+  default     = "US"
+}
+
+variable "entra_tenant_location" {
+  type        = string
+  description = "Data-residency GEO for the external tenant (NOT an Azure region): United States | Europe | Asia Pacific | Australia | Japan."
+  default     = "United States"
+}

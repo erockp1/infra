@@ -101,6 +101,17 @@ output "baldaydashboard" {
   } : null
 }
 
+# --- Chunk 9: Entra External ID (CIAM) prototype ---------------------------
+output "entra_external_id" {
+  description = "External ID (CIAM) tenant details (null until deploy_entra). Feed these into scripts/entra_setup.sh and validate/entra/.env."
+  value = var.deploy_entra ? {
+    tenant_id      = module.entra_external_id[0].external_tenant_id
+    tenant_domain  = module.entra_external_id[0].external_tenant_domain
+    authority      = module.entra_external_id[0].authority
+    resource_group = module.entra_external_id[0].resource_group_name
+  } : null
+}
+
 # --- Chunk 7: Front Door ---------------------------------------------------
 output "frontdoor" {
   description = "Front Door per-app endpoints + FDID (null until deploy_frontdoor). Feed front_door_id into <app>_front_door_id and re-apply to arm the origin lock."

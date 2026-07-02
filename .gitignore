@@ -11,6 +11,14 @@ terraform.tfvars
 backend.hcl
 secrets.auto.tfvars
 
+# Entra External ID demo app (validate/entra/) — holds the client secret
+validate/entra/.env
+# Python working dirs for the demo app (never commit the venv / bytecode / sessions)
+validate/entra/.venv/
+__pycache__/
+*.pyc
+flask_session/
+
 # TLS material / keys
 *.pem
 *.key

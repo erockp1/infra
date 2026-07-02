@@ -72,6 +72,21 @@ Entra ID (`login.microsoftonline.com`, for a token) and the vault (`<name>.vault
   SPA storage account) — data-plane roles on whichever identity runs those steps (often this
   same SP). They can only be granted **after** the ACR / storage exist (first apply creates
   them), so they're a post-first-apply step, not part of SP creation.
+- **Entra External ID / CIAM prototype (`deploy_entra`, Chunk 9) — DIRECTORY roles, net-new.**
+  Standing up the external-user pool needs **directory** permissions this deploy role deliberately
+  does **not** carry (it is RG-scoped, no directory roles):
+  1. **Create the external tenant** (`Microsoft.AzureActiveDirectory/ciamDirectories`) — the ARM
+     call requires a **delegated user token**, i.e. an **admin user**, *not* the deploy SP /
+     app-only token. Register the `Microsoft.AzureActiveDirectory` resource provider up front
+     (Decision B list).
+  2. **Application Administrator** *in the external tenant* — to create the app registration +
+     client secret (`scripts/entra_setup.sh`).
+  3. **User Administrator** *in the external tenant* — to create the admin-managed external users.
+
+  These are done by an admin against the **external tenant** (a separate directory from the
+  workforce tenant), not by the RG-scoped pipeline SP. The user-flow step is portal-manual. See
+  `modules/entra_external_id/README.md`. This is a distinct access request to raise for the
+  corporate port; it does not change the deploy SP's role set above.
 
 ## Two decisions security must make
 

@@ -58,6 +58,19 @@ vpn_simulate_onprem_side = true
 # cloud_gateway_subnet_cidr  = "10.50.255.0/27"  # GatewaySubnet in the cloud VNet
 # onprem_gateway_subnet_cidr = "10.60.255.0/27"  # GatewaySubnet in the on-prem-sim VNet
 
+# --- Entra External ID / CIAM prototype (Chunk 9) --------------------------
+# OFF by default (zero-churn). A standalone proof of a second identity source (a
+# Cognito-equivalent user pool) for non-AD users. This module creates ONLY the
+# external tenant; run scripts/entra_setup.sh + the portal user-flow wizard +
+# validate/entra/ to complete the flow. See modules/entra_external_id/README.md.
+# NOTE: creating the tenant needs a DELEGATED USER token — run that apply under
+# `az login` as a user (not a service principal).
+deploy_entra = false
+# entra_tenant_domain_prefix = "altopxXXXX"        # globally unique, <=10 chars -> <prefix>.onmicrosoft.com
+# entra_tenant_display_name  = "Altop External Access (POC)"
+# entra_tenant_country_code  = "US"                 # immutable data residency
+# entra_tenant_location      = "United States"      # GEO, not an Azure region
+
 # ===========================================================================
 # SENSITIVE — put these ONLY in a git-ignored terraform.tfvars (TEST creds, never real):
 # bind_account_password = "REPLACE-with-a-throwaway-password"

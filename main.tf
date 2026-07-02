@@ -285,3 +285,35 @@ module "baldaydashboard" {
 
   depends_on = [module.app]
 }
+
+# Chunk 9 — Entra External ID (CIAM) external tenant. A standalone, gated
+# PROTOTYPE of a second, cloud-native identity source (the Azure equivalent of an
+# AWS Cognito user pool) for users NOT in the on-prem AD. Self-contained: nothing
+# else references it. Gated by deploy_entra (default false = zero-churn).
+#
+# This module stands up ONLY the tenant. The objects inside it (app registration,
+# secret, sign-in user flow, admin-created users) are created by
+# scripts/entra_setup.sh — the azuread provider can't yet reliably target an
+# external tenant (provider #1772). The demo login app lives in validate/entra/.
+# See modules/entra_external_id/README.md for the full run order.
+#
+# NOTE: creating a ciamDirectories resource needs a DELEGATED USER token — run
+# this apply under `az login` as a user (not a service principal).
+module "entra_external_id" {
+  source = "./modules/entra_external_id"
+  count  = var.deploy_entra ? 1 : 0
+
+  name_prefix = var.name_prefix
+  location    = var.location
+  tags        = local.tags
+
+  create_resource_groups = var.create_resource_groups
+  rg_identity_name       = var.rg_identity_name
+
+  external_tenant_domain_prefix = var.entra_tenant_domain_prefix
+  external_tenant_display_name  = var.entra_tenant_display_name
+  external_tenant_country_code  = var.entra_tenant_country_code
+  external_tenant_location      = var.entra_tenant_location
+
+  depends_on = [azurerm_resource_provider_registration.azureactivedirectory]
+}
