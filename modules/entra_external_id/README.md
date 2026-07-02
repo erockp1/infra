@@ -17,8 +17,9 @@ temporary password + forced reset on first sign-in.
 > This is a POC-gated prototype. Wiring the resulting token into a real Altop
 > session (QuickSignals) is a **separate, later step** — deliberately out of scope
 > here. The rules that step must follow (how external users map to `AltopPermissions`
-> roles) are recorded in **[`WIRING_CONTRACT.md`](WIRING_CONTRACT.md)**. See also the
-> app repo's `CLAUDE.md` §5 invariants.
+> roles) are in **[`WIRING_CONTRACT.md`](WIRING_CONTRACT.md)**, and an effort estimate for
+> it is in **[`Entra-preserve-by-username-effort.md`](Entra-preserve-by-username-effort.md)**.
+> See also the app repo's `CLAUDE.md` §5 invariants.
 
 > **Status: proven end-to-end on the rig (2026-07-02).** Terraform stood up the
 > tenant zero-churn (`3 add / 0 change / 0 destroy`); the script created the app,

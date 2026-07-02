@@ -70,10 +70,13 @@ resource "azapi_resource" "ciam" {
   # scripts/entra_setup.sh + the demo app to consume).
   response_export_values = ["properties.tenantId", "properties.defaultDomainName"]
 
-  # The tenant's data-residency inputs are immutable; guard against churn.
+  # The tenant's data-residency inputs are immutable; guard against churn. Also
+  # ignore body.sku: Azure normalizes an External ID external tenant to sku "Base"
+  # regardless of the requested value, so let Azure own it rather than fight drift.
   lifecycle {
     ignore_changes = [
       body.properties.createTenantProperties.countryCode,
+      body.sku,
       location,
     ]
   }

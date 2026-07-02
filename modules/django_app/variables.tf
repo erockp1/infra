@@ -99,6 +99,13 @@ variable "ldap_bind_password" {
   default     = null
 }
 
+variable "entra_client_secret" {
+  type        = string
+  description = "Entra External ID (CIAM) app-registration client secret for the cloud login path, injected as the secret env ENTRA_CLIENT_SECRET. Null = omit (on-prem / when the Entra login is off). Inline in the rig; sourced from the shared Key Vault when use_key_vault=true."
+  sensitive   = true
+  default     = null
+}
+
 variable "cpu" {
   type        = number
   description = "vCPU (Consumption ratio-locks ~2GiB/vCPU on a 0.25 grid)."

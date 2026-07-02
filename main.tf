@@ -207,8 +207,18 @@ module "quicksignals" {
     local.cloud_app_env,
     var.quicksignals_stub_permissions ? { AUTH_STUB_PERMISSIONS = "true" } : {},
     var.quicksignals_front_door_id != "" ? { FRONT_DOOR_ID = var.quicksignals_front_door_id } : {},
+    # Cloud Entra login (POC pilot). When enabled, the app serves /login/entra/* and
+    # resolves users by email against AltopPermissions (so keep stub_permissions=false).
+    var.quicksignals_entra_enabled ? {
+      ENTRA_ENABLED      = "true"
+      ENTRA_AUTHORITY    = var.quicksignals_entra_authority
+      ENTRA_CLIENT_ID    = var.quicksignals_entra_client_id
+      ENTRA_REDIRECT_URI = var.quicksignals_entra_redirect_uri
+      ENTRA_SCOPES       = var.quicksignals_entra_scopes
+    } : {},
   )
-  ldap_bind_password = var.bind_account_password
+  ldap_bind_password  = var.bind_account_password
+  entra_client_secret = var.quicksignals_entra_client_secret
 
   # Warm replica for an interactive dashboard; set 0 to scale-to-zero for the rig budget.
   min_replicas = 1

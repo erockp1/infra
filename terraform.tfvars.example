@@ -71,6 +71,19 @@ deploy_entra = false
 # entra_tenant_country_code  = "US"                 # immutable data residency
 # entra_tenant_location      = "United States"      # GEO, not an Azure region
 
+# --- QuickSignals cloud Entra LOGIN (POC pilot) ----------------------------
+# Turn on the invite-only Entra login for the cloud QuickSignals build. Keep
+# quicksignals_stub_permissions=false so real AltopPermissions roles resolve.
+# Values: authority/client_id from the entra_external_id module + entra_setup.sh;
+# redirect_uri is two-phase (fill once Front Door is up). Put the client secret
+# ONLY in the git-ignored terraform.tfvars.
+quicksignals_entra_enabled = false
+# quicksignals_entra_authority    = "https://<subdomain>.ciamlogin.com/<tenant-guid>"
+# quicksignals_entra_client_id    = "<app-registration-appId>"
+# quicksignals_entra_redirect_uri = "https://<front-door-host>/login/entra/callback/"
+# quicksignals_entra_scopes       = "email"
+# quicksignals_entra_client_secret = "<in git-ignored terraform.tfvars only>"
+
 # ===========================================================================
 # SENSITIVE — put these ONLY in a git-ignored terraform.tfvars (TEST creds, never real):
 # bind_account_password = "REPLACE-with-a-throwaway-password"

@@ -77,6 +77,13 @@ resource "azurerm_key_vault_secret" "ldap" {
   key_vault_id = var.key_vault_id
 }
 
+resource "azurerm_key_vault_secret" "entra" {
+  count        = (var.use_key_vault && var.entra_client_secret != null) ? 1 : 0
+  name         = "${var.app_name}-entra-client-secret"
+  value        = var.entra_client_secret
+  key_vault_id = var.key_vault_id
+}
+
 # --- The app (created only once its image is in ACR) ------------------------
 resource "azurerm_container_app" "app" {
   count = var.image_pushed ? 1 : 0
@@ -114,6 +121,13 @@ resource "azurerm_container_app" "app" {
       value = var.ldap_bind_password
     }
   }
+  dynamic "secret" {
+    for_each = (!var.use_key_vault && var.entra_client_secret != null) ? [1] : []
+    content {
+      name  = "entra-client-secret"
+      value = var.entra_client_secret
+    }
+  }
 
   # Secrets — Key Vault references (use_key_vault=true). Same secret NAMES, so the
   # env references are unchanged; only the source becomes the shared vault.
@@ -130,6 +144,14 @@ resource "azurerm_container_app" "app" {
     content {
       name                = "ldap-bind-password"
       key_vault_secret_id = azurerm_key_vault_secret.ldap[0].id
+      identity            = azurerm_user_assigned_identity.app.id
+    }
+  }
+  dynamic "secret" {
+    for_each = (var.use_key_vault && var.entra_client_secret != null) ? [1] : []
+    content {
+      name                = "entra-client-secret"
+      key_vault_secret_id = azurerm_key_vault_secret.entra[0].id
       identity            = azurerm_user_assigned_identity.app.id
     }
   }
@@ -187,6 +209,14 @@ resource "azurerm_container_app" "app" {
         }
       }
 
+      dynamic "env" {
+        for_each = var.entra_client_secret == null ? [] : [1]
+        content {
+          name        = "ENTRA_CLIENT_SECRET"
+          secret_name = "entra-client-secret"
+        }
+      }
+
       liveness_probe {
         transport               = "HTTP"
         port                    = 8000
@@ -217,5 +247,6 @@ resource "azurerm_container_app" "app" {
     azurerm_role_assignment.kv_secrets_user,
     azurerm_key_vault_secret.django,
     azurerm_key_vault_secret.ldap,
+    azurerm_key_vault_secret.entra,
   ]
 }

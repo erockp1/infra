@@ -412,6 +412,48 @@ variable "quicksignals_stub_permissions" {
   default     = false
 }
 
+# --- QuickSignals cloud Entra login (POC pilot) -----------------------------
+# Temporary invite-only Entra login while LDAPS can't reach the on-prem DC. When
+# enabled the cloud build serves /login/entra/* and resolves users by email
+# against AltopPermissions -> keep quicksignals_stub_permissions=false so real
+# roles resolve. Values come from the entra_external_id module + entra_setup.sh.
+variable "quicksignals_entra_enabled" {
+  type        = bool
+  description = "Turn on the cloud Entra login path for QuickSignals (sets ENTRA_ENABLED=true)."
+  default     = false
+}
+
+variable "quicksignals_entra_authority" {
+  type        = string
+  description = "Entra External ID authority: https://<subdomain>.ciamlogin.com/<tenant-guid> (from `terraform output entra_external_id`)."
+  default     = ""
+}
+
+variable "quicksignals_entra_client_id" {
+  type        = string
+  description = "Entra app-registration client id (appId) for QuickSignals."
+  default     = ""
+}
+
+variable "quicksignals_entra_redirect_uri" {
+  type        = string
+  description = "OIDC callback URL registered on the app: https://<front-door-host>/login/entra/callback/. Two-phase, like the Front Door ID (fill once Front Door is up)."
+  default     = ""
+}
+
+variable "quicksignals_entra_scopes" {
+  type        = string
+  description = "Extra OIDC scopes (comma-separated). openid/profile/offline_access are added by MSAL automatically."
+  default     = "email"
+}
+
+variable "quicksignals_entra_client_secret" {
+  type        = string
+  description = "Entra app-registration client secret for QuickSignals (TEST-ONLY inline secret; git-ignored tfvars only). Null = omit. Moves to Key Vault in Task 2 (use_key_vault=true)."
+  sensitive   = true
+  default     = null
+}
+
 # --- Front Door (Chunk 7, Phase C) — requires deploy_quicksignals=true -------
 variable "deploy_frontdoor" {
   type        = bool
