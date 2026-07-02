@@ -77,7 +77,13 @@ resource "azurerm_subnet" "mgmt" {
 }
 
 # --- Bidirectional peering (stands in for the hybrid VPN/ExpressRoute) ------
+# Gated by var.enable_peering. The rig default (true) keeps the simulated link.
+# When the real VPN gateway is deployed (deploy_vpn=true at the root, which sets
+# enable_peering=false), the peering is dropped — the S2S tunnel replaces it as
+# the cloud<->on-prem transport. The `moved` blocks below keep the rig's existing
+# state zero-churn through the count addition (un-indexed -> [0]).
 resource "azurerm_virtual_network_peering" "cloud_to_onprem" {
+  count                        = var.enable_peering ? 1 : 0
   name                         = "peer-cloud-to-onprem"
   resource_group_name          = local.rg_name
   virtual_network_name         = azurerm_virtual_network.cloud.name
@@ -89,6 +95,7 @@ resource "azurerm_virtual_network_peering" "cloud_to_onprem" {
 }
 
 resource "azurerm_virtual_network_peering" "onprem_to_cloud" {
+  count                        = var.enable_peering ? 1 : 0
   name                         = "peer-onprem-to-cloud"
   resource_group_name          = local.rg_name
   virtual_network_name         = azurerm_virtual_network.onprem.name
@@ -97,6 +104,16 @@ resource "azurerm_virtual_network_peering" "onprem_to_cloud" {
   allow_forwarded_traffic      = true
   allow_gateway_transit        = false
   use_remote_gateways          = false
+}
+
+moved {
+  from = azurerm_virtual_network_peering.cloud_to_onprem
+  to   = azurerm_virtual_network_peering.cloud_to_onprem[0]
+}
+
+moved {
+  from = azurerm_virtual_network_peering.onprem_to_cloud
+  to   = azurerm_virtual_network_peering.onprem_to_cloud[0]
 }
 
 # --- Private DNS zone for the realm, linked to both VNets -------------------

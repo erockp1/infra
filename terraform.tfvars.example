@@ -44,6 +44,20 @@ bind_account_cn = "svc-bind"
 deploy_dc  = false
 deploy_app = false
 
+# --- Real hybrid link: Site-to-Site VPN (Chunk 1b) -------------------------
+# OFF by default: the rig keeps the simulated peering (zero-churn). Flip on to
+# replace the peering with a real S2S VPN gateway. On the rig, leave
+# vpn_simulate_onprem_side=true to also stand up an on-prem-sim gateway and bring
+# up a genuine IPsec tunnel end-to-end (no hardware). WARNING: gateways bill
+# hourly (no scale-to-zero) and take ~30-45 min to create/delete — destroy
+# between sessions like Front Door. vpn_shared_key is a TEST-ONLY PSK; put it in
+# the git-ignored terraform.tfvars, not here.
+deploy_vpn               = false
+vpn_simulate_onprem_side = true
+# vpn_sku                    = "VpnGw1"
+# cloud_gateway_subnet_cidr  = "10.50.255.0/27"  # GatewaySubnet in the cloud VNet
+# onprem_gateway_subnet_cidr = "10.60.255.0/27"  # GatewaySubnet in the on-prem-sim VNet
+
 # ===========================================================================
 # SENSITIVE — put these ONLY in a git-ignored terraform.tfvars (TEST creds, never real):
 # bind_account_password = "REPLACE-with-a-throwaway-password"

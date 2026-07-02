@@ -63,8 +63,8 @@ output "private_dns_zone_name" {
 }
 
 output "peering_ids" {
-  value = {
-    cloud_to_onprem = azurerm_virtual_network_peering.cloud_to_onprem.id
-    onprem_to_cloud = azurerm_virtual_network_peering.onprem_to_cloud.id
-  }
+  value = var.enable_peering ? {
+    cloud_to_onprem = azurerm_virtual_network_peering.cloud_to_onprem[0].id
+    onprem_to_cloud = azurerm_virtual_network_peering.onprem_to_cloud[0].id
+  } : {}
 }

@@ -174,6 +174,56 @@ variable "aca_env_type" {
   }
 }
 
+# --- Real hybrid link: Site-to-Site VPN (Chunk 1b) -------------------------
+variable "deploy_vpn" {
+  type        = bool
+  description = "Gate Chunk 1b (the real S2S VPN gateway that replaces the simulated peering). Default false = rig keeps the peering (zero-churn). WARNING: VPN gateways bill hourly (no scale-to-zero) and take ~30-45 min to create/delete."
+  default     = false
+}
+
+variable "vpn_simulate_onprem_side" {
+  type        = bool
+  description = "true (rig): also build an on-prem-sim VPN gateway and cross-connect it to the cloud gateway, so a real IPsec tunnel comes up end-to-end with no hardware. false (corporate): build only the cloud gateway + a Local Network Gateway pointing at the real on-site device."
+  default     = true
+}
+
+variable "vpn_sku" {
+  type        = string
+  description = "VPN gateway SKU (RouteBased). VpnGw1 is the smallest production-grade S2S SKU."
+  default     = "VpnGw1"
+}
+
+variable "vpn_shared_key" {
+  type        = string
+  description = "IPsec pre-shared key for the S2S connection(s) (TEST-ONLY on the rig; git-ignored tfvars). Corporate sources it from Key Vault / agrees it with the network team."
+  sensitive   = true
+  default     = null
+}
+
+variable "cloud_gateway_subnet_cidr" {
+  type        = string
+  description = "GatewaySubnet CIDR carved from the cloud VNet (must not overlap app_subnet_cidr; /27 recommended)."
+  default     = "10.50.255.0/27"
+}
+
+variable "onprem_gateway_subnet_cidr" {
+  type        = string
+  description = "GatewaySubnet CIDR carved from the on-prem-sim VNet (rig only; /27 recommended)."
+  default     = "10.60.255.0/27"
+}
+
+variable "vpn_onprem_device_public_ip" {
+  type        = string
+  description = "CORPORATE: public IP of the real on-site VPN device (used when vpn_simulate_onprem_side=false)."
+  default     = ""
+}
+
+variable "vpn_onprem_address_spaces" {
+  type        = list(string)
+  description = "CORPORATE: on-site network CIDRs reachable over the tunnel (Local Network Gateway address space when vpn_simulate_onprem_side=false)."
+  default     = []
+}
+
 # --- Domain / realm (Chunks 1,3,4,5) ---------------------------------------
 variable "domain_realm" {
   type        = string

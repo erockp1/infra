@@ -59,6 +59,12 @@ variable "domain_realm" {
   description = "AD realm — also the private DNS zone name."
 }
 
+variable "enable_peering" {
+  type        = bool
+  description = "true (default) = join the cloud + on-prem-sim VNets with bidirectional peering (the rig's simulated hybrid link). false = drop the peering because the real VPN gateway (modules/vpn) now carries cloud<->on-prem traffic."
+  default     = true
+}
+
 variable "decouple_cloud_dns" {
   type        = bool
   description = "false (default) = cloud VNet uses vnet_dns_servers (the DC) for all lookups. true = cloud VNet uses Azure-default DNS + a pinned A record for the DC FQDN, so public/Azure name resolution no longer depends on the DC."

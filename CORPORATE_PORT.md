@@ -49,9 +49,28 @@ These touch module wiring, not just values. Each is small and scoped.
 ### 1. Peering → real hybrid link
 The rig joins cloud and on-prem with `azurerm_virtual_network_peering` (in
 `modules/network`). In corporate, the link is a real VPN/ExpressRoute owned by corporate
-networking. **Edit:** remove the on-prem VNet + peering from `modules/network` and instead
-reference corporate's existing connectivity (their hub VNet / link is an input, often just
-routing you already have). The cloud VNet + app subnet stay.
+networking.
+
+**This is now a built, gated module (`modules/vpn`), not a manual edit.** Set
+`deploy_vpn = true` and the root drops the peering automatically
+(`module.network.enable_peering` flips to `false` — the tunnel becomes the sole
+cloud↔on-prem transport). Two modes via `vpn_simulate_onprem_side`:
+
+- **`true` (rig):** builds a VPN gateway on *both* VNets and cross-connects them with
+  Local Network Gateways + IPsec, so a genuine tunnel comes up end-to-end on the rig with
+  no hardware — the same resource shape corporate uses, validated in isolation.
+- **`false` (corporate):** builds *only* the cloud-side gateway (`GatewaySubnet` + Public
+  IP + `azurerm_virtual_network_gateway`) and a `azurerm_local_network_gateway` pointing at
+  corporate's real on-site device. The swap is **values-only**:
+  `vpn_onprem_device_public_ip`, `vpn_onprem_address_spaces`, `cloud_gateway_subnet_cidr`,
+  and `vpn_shared_key` (from Key Vault / the network team). See `corporate.tfvars.example`.
+
+The cloud VNet + app subnet are unchanged in both modes. **If corporate uses ExpressRoute
+instead of an S2S VPN**, leave `deploy_vpn = false` and reference corporate's existing
+hub/circuit routing instead — the module is the S2S path specifically.
+
+> ⚠️ VPN gateways bill **hourly (no scale-to-zero)** and take **~30–45 min** to
+> create/delete — deploy deliberately and destroy between rig sessions, like Front Door.
 
 ### 2. Samba stand-in DC → real `ALTOP-DC01`
 Set **`deploy_dc = false`**. This drops the whole `modules/dc` build (VM, data disk, jump,

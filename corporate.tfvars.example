@@ -39,6 +39,22 @@ aca_env_type    = "workload_profiles"
 # dc_subnet_cidr / mgmt_subnet_cidr / dc_static_ip / onprem_vnet_cidr are unused
 # when deploy_dc=false (the DC lives on corporate's on-prem network).
 
+# --- Real hybrid link: Site-to-Site VPN (structural swap #1) ---------------
+# The rig simulates the link with peering; corporate uses a real VPN gateway.
+# Setting deploy_vpn=true auto-drops the peering (module.network.enable_peering
+# flips false). vpn_simulate_onprem_side=false builds ONLY the cloud gateway +
+# a Local Network Gateway pointing at corporate's real on-site VPN device.
+# NOTE: if corporate uses ExpressRoute (not S2S VPN), skip this module entirely
+# (deploy_vpn=false) and instead reference corporate's existing hub/circuit —
+# the cloud VNet + app subnet are unchanged either way.
+deploy_vpn                  = true
+vpn_simulate_onprem_side    = false
+vpn_onprem_device_public_ip = "<CORP_VPN_DEVICE_PUBLIC_IP>"  # the on-site VPN device
+vpn_onprem_address_spaces   = ["<CORP_ONPREM_CIDR>"]         # on-site CIDRs reachable over the tunnel
+cloud_gateway_subnet_cidr   = "<CORP_GATEWAY_SUBNET_CIDR>"   # a /27 carved from cloud_vnet_cidr
+# vpn_sku = "VpnGw1"   # or higher per corporate throughput/SLA needs
+# vpn_shared_key comes from Key Vault / the network team — NOT in this file.
+
 # --- Domain / realm: the REAL AD, so dc_fqdn = real ALTOP-DC01 -------------
 domain_realm    = "<CORP_AD_REALM>"   # e.g. corp.altop.com  -> drives dc_fqdn + base_dn intent
 domain_netbios  = "<CORP_NETBIOS>"    # e.g. ALTOP            (only used when building a DC)

@@ -28,6 +28,10 @@ module "network" {
   create_resource_groups = var.create_resource_groups
   rg_net_name            = local.rg_net_name
 
+  # Drop the simulated peering when the real VPN gateway is deployed — the S2S
+  # tunnel replaces it as the cloud<->on-prem transport.
+  enable_peering = !var.deploy_vpn
+
   cloud_vnet_cidr  = var.cloud_vnet_cidr
   onprem_vnet_cidr = var.onprem_vnet_cidr
   app_subnet_cidr  = var.app_subnet_cidr
@@ -44,6 +48,46 @@ module "network" {
   decouple_cloud_dns = var.decouple_cloud_dns
   dc_hostname        = var.dc_hostname
   dc_static_ip       = var.dc_static_ip
+
+  depends_on = [azurerm_resource_provider_registration.network]
+}
+
+# Chunk 1b — the REAL hybrid link: an Azure Site-to-Site VPN Gateway that
+# replaces the Chunk-1 peering. Gated by deploy_vpn (default false = rig keeps
+# the peering, zero-churn). When on, module.network.enable_peering flips false so
+# the tunnel is the sole cloud<->on-prem transport. On the rig
+# (vpn_simulate_onprem_side=true) it also stands up an on-prem-sim gateway and
+# cross-connects the pair — a genuine IPsec tunnel with no real hardware. In
+# corporate (false) it builds only the cloud gateway + a Local Network Gateway
+# pointing at the real on-site device (values-only swap).
+#
+# WARNING: VPN gateways bill hourly (no scale-to-zero) and take ~30-45 min to
+# create/delete. Deploy deliberately; destroy between sessions like Front Door.
+module "vpn" {
+  source = "./modules/vpn"
+  count  = var.deploy_vpn ? 1 : 0
+
+  name_prefix = var.name_prefix
+  location    = var.location
+  tags        = local.tags
+
+  rg_name         = module.network.rg_net_name
+  cloud_vnet_name = module.network.cloud_vnet_name
+  cloud_vnet_cidr = var.cloud_vnet_cidr
+
+  cloud_gateway_subnet_cidr = var.cloud_gateway_subnet_cidr
+
+  simulate_onprem_side       = var.vpn_simulate_onprem_side
+  onprem_vnet_name           = module.network.onprem_vnet_name
+  onprem_vnet_cidr           = var.onprem_vnet_cidr
+  onprem_gateway_subnet_cidr = var.onprem_gateway_subnet_cidr
+
+  # Corporate real-device inputs (ignored when simulate_onprem_side=true).
+  onprem_device_public_ip = var.vpn_onprem_device_public_ip
+  onprem_address_spaces   = var.vpn_onprem_address_spaces
+
+  vpn_sku        = var.vpn_sku
+  vpn_shared_key = var.vpn_shared_key
 
   depends_on = [azurerm_resource_provider_registration.network]
 }
