@@ -58,3 +58,10 @@ kvval/backend.hcl
 kvval/kvval.tfvars
 kvval/*.log
 .terraform-kvval/
+
+# DNS-decoupling validation (dnsval/) — real config/state/logs
+dnsval/backend.hcl
+dnsval/dnsval.tfvars
+dnsval/*.log
+dnsval/terraform.tfvars.dnsval-hidden
+.terraform-dnsval/

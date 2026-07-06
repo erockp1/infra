@@ -28,10 +28,15 @@ resource "azurerm_virtual_network" "cloud" {
   location            = local.rg_location
   resource_group_name = local.rg_name
   address_space       = [var.cloud_vnet_cidr]
-  # Default: DC serves all cloud DNS. Decoupled: Azure-default DNS for public/Azure
-  # names; the DC FQDN resolves via the pinned A record below. (Only the CLOUD VNet
-  # decouples — the on-prem VNet keeps the DC as its resolver.)
-  dns_servers = var.decouple_cloud_dns ? [] : var.vnet_dns_servers
+  # Cloud VNet DNS, three mechanisms (the on-prem VNet always keeps the DC):
+  #   option A (dns_resolver_enabled): -> the DNS Private Resolver inbound endpoint,
+  #     which forwards the AD domain to the DCs and defaults the rest to Azure DNS
+  #     (corporate: multi-DC SRV discovery).
+  #   option B (decouple_cloud_dns):   -> [] = Azure-default DNS; the DC FQDN resolves
+  #     via the pinned A record below (rig: single DC by name).
+  #   default:                         -> the DC serves all cloud DNS (var.vnet_dns_servers).
+  # When dns_resolver_enabled=false the expression is identical to before -> zero-churn.
+  dns_servers = var.dns_resolver_enabled ? [var.dns_resolver_inbound_ip] : (var.decouple_cloud_dns ? [] : var.vnet_dns_servers)
   tags        = var.tags
 }
 
@@ -155,6 +160,121 @@ resource "azurerm_private_dns_zone_virtual_network_link" "onprem" {
   virtual_network_id    = azurerm_virtual_network.onprem.id
   registration_enabled  = false
   tags                  = var.tags
+}
+
+# ===========================================================================
+# Option A — Azure DNS Private Resolver + conditional forwarding (CORPORATE).
+# All gated on dns_resolver_enabled (default false) so the rig stays zero-churn.
+# The cloud VNet's dns_servers points at the inbound endpoint (see the VNet
+# above); the ruleset conditional-forwards ad_forward_domain to the corporate DCs
+# and defaults everything else to Azure DNS. Handles multi-DC SRV discovery /
+# failover that the single pinned A record (option B) cannot.
+#
+# Corporate values (from recon — finalized in the corporate tfvars against their
+# real network so the resolver subnets don't overlap their ranges):
+#   ad_forward_domain = "corp.altopenergy.com"
+#   ad_dns_servers    = ["10.0.10.10" (ALTOP-DC01), "10.0.10.104" (ALTOP-DC02)]
+# ===========================================================================
+locals {
+  ad_forward_domain = var.ad_forward_domain != "" ? var.ad_forward_domain : var.domain_realm
+}
+
+resource "azurerm_subnet" "dns_resolver_inbound" {
+  count                = var.dns_resolver_enabled ? 1 : 0
+  name                 = "snet-dnsr-inbound"
+  resource_group_name  = local.rg_name
+  virtual_network_name = azurerm_virtual_network.cloud.name
+  address_prefixes     = [var.dns_resolver_inbound_subnet_cidr]
+
+  delegation {
+    name = "dnsr-delegation"
+    service_delegation {
+      name    = "Microsoft.Network/dnsResolvers"
+      actions = ["Microsoft.Network/virtualNetworks/subnets/join/action"]
+    }
+  }
+}
+
+resource "azurerm_subnet" "dns_resolver_outbound" {
+  count                = var.dns_resolver_enabled ? 1 : 0
+  name                 = "snet-dnsr-outbound"
+  resource_group_name  = local.rg_name
+  virtual_network_name = azurerm_virtual_network.cloud.name
+  address_prefixes     = [var.dns_resolver_outbound_subnet_cidr]
+
+  delegation {
+    name = "dnsr-delegation"
+    service_delegation {
+      name    = "Microsoft.Network/dnsResolvers"
+      actions = ["Microsoft.Network/virtualNetworks/subnets/join/action"]
+    }
+  }
+}
+
+resource "azurerm_private_dns_resolver" "cloud" {
+  count               = var.dns_resolver_enabled ? 1 : 0
+  name                = "dnsr-${var.name_prefix}-cloud"
+  resource_group_name = local.rg_name
+  location            = local.rg_location
+  virtual_network_id  = azurerm_virtual_network.cloud.id
+  tags                = var.tags
+}
+
+resource "azurerm_private_dns_resolver_inbound_endpoint" "cloud" {
+  count                   = var.dns_resolver_enabled ? 1 : 0
+  name                    = "dnsr-inbound"
+  private_dns_resolver_id = azurerm_private_dns_resolver.cloud[0].id
+  location                = local.rg_location
+  tags                    = var.tags
+
+  ip_configurations {
+    subnet_id                    = azurerm_subnet.dns_resolver_inbound[0].id
+    private_ip_allocation_method = "Static"
+    private_ip_address           = var.dns_resolver_inbound_ip
+  }
+}
+
+resource "azurerm_private_dns_resolver_outbound_endpoint" "cloud" {
+  count                   = var.dns_resolver_enabled ? 1 : 0
+  name                    = "dnsr-outbound"
+  private_dns_resolver_id = azurerm_private_dns_resolver.cloud[0].id
+  location                = local.rg_location
+  subnet_id               = azurerm_subnet.dns_resolver_outbound[0].id
+  tags                    = var.tags
+}
+
+resource "azurerm_private_dns_resolver_dns_forwarding_ruleset" "cloud" {
+  count                                      = var.dns_resolver_enabled ? 1 : 0
+  name                                       = "dnsr-ruleset-${var.name_prefix}"
+  resource_group_name                        = local.rg_name
+  location                                   = local.rg_location
+  private_dns_resolver_outbound_endpoint_ids = [azurerm_private_dns_resolver_outbound_endpoint.cloud[0].id]
+  tags                                       = var.tags
+}
+
+# Conditional-forward ONLY the AD domain to the DCs; everything else falls through
+# to Azure DNS. domain_name must be a trailing-dot FQDN.
+resource "azurerm_private_dns_resolver_forwarding_rule" "ad" {
+  count                     = var.dns_resolver_enabled ? 1 : 0
+  name                      = "forward-ad"
+  dns_forwarding_ruleset_id = azurerm_private_dns_resolver_dns_forwarding_ruleset.cloud[0].id
+  domain_name               = "${local.ad_forward_domain}."
+  enabled                   = true
+
+  dynamic "target_dns_servers" {
+    for_each = var.ad_dns_servers
+    content {
+      ip_address = target_dns_servers.value
+      port       = 53
+    }
+  }
+}
+
+resource "azurerm_private_dns_resolver_virtual_network_link" "cloud" {
+  count                     = var.dns_resolver_enabled ? 1 : 0
+  name                      = "link-cloud"
+  dns_forwarding_ruleset_id = azurerm_private_dns_resolver_dns_forwarding_ruleset.cloud[0].id
+  virtual_network_id        = azurerm_virtual_network.cloud.id
 }
 
 # --- NSG shells + subnet associations --------------------------------------

@@ -82,3 +82,48 @@ variable "dc_static_ip" {
   description = "DC private IP (the A-record value when decouple_cloud_dns=true)."
   default     = ""
 }
+
+# --- Option A: Azure DNS Private Resolver + conditional forwarding ----------
+# The CORPORATE DNS mechanism (multi-DC SRV discovery). Same pattern as option B
+# (VNet DNS != DC; AD domain resolved via the DC, everything else via Azure DNS)
+# but via a resolver + forwarding ruleset instead of a single pinned A record, so
+# it handles _ldap._tcp.<domain> SRV records and DC failover. Gated OFF by default
+# so the rig (option B, pinned A record) stays zero-churn. Validated during the
+# corporate build against corporate's real network (subnet ranges must fit their
+# landing zone; DC IPs from recon: ALTOP-DC01 10.0.10.10, ALTOP-DC02 10.0.10.104,
+# domain corp.altopenergy.com — recorded here, finalized in the corporate tfvars).
+variable "dns_resolver_enabled" {
+  type        = bool
+  description = "Option A on. When true the cloud VNet's DNS points at the resolver inbound endpoint, which conditional-forwards ad_forward_domain to ad_dns_servers and defaults everything else to Azure DNS. Off = option B (pinned A record) / DC-DNS."
+  default     = false
+}
+
+variable "dns_resolver_inbound_subnet_cidr" {
+  type        = string
+  description = "Dedicated /28 subnet in the cloud VNet for the resolver INBOUND endpoint (delegated to Microsoft.Network/dnsResolvers). Must not overlap app_subnet_cidr. Only used when dns_resolver_enabled=true."
+  default     = ""
+}
+
+variable "dns_resolver_outbound_subnet_cidr" {
+  type        = string
+  description = "Dedicated /28 subnet in the cloud VNet for the resolver OUTBOUND endpoint (delegated to Microsoft.Network/dnsResolvers). Must not overlap app_subnet_cidr or the inbound subnet."
+  default     = ""
+}
+
+variable "dns_resolver_inbound_ip" {
+  type        = string
+  description = "Static private IP for the resolver inbound endpoint (must lie in dns_resolver_inbound_subnet_cidr, above the .0-.3 reserved range). This is what the VNet dns_servers points at when dns_resolver_enabled=true."
+  default     = ""
+}
+
+variable "ad_forward_domain" {
+  type        = string
+  description = "AD DNS domain conditional-forwarded to the DCs (rig: poc0.lab; corporate: corp.altopenergy.com). Empty -> defaults to domain_realm."
+  default     = ""
+}
+
+variable "ad_dns_servers" {
+  type        = list(string)
+  description = "DC DNS server IPs the AD domain is forwarded to. CORPORATE (from recon): [\"10.0.10.10\", \"10.0.10.104\"] (ALTOP-DC01/DC02). Placeholder until finalized against corporate's network."
+  default     = []
+}

@@ -49,6 +49,16 @@ module "network" {
   dc_hostname        = var.dc_hostname
   dc_static_ip       = var.dc_static_ip
 
+  # DNS conditional forwarding (option A, gated): the corporate mechanism. Off on
+  # the rig -> zero-churn. When on, the cloud VNet DNS -> a Private Resolver that
+  # forwards the AD domain to the DCs and defaults the rest to Azure DNS.
+  dns_resolver_enabled              = var.dns_resolver_enabled
+  dns_resolver_inbound_subnet_cidr  = var.dns_resolver_inbound_subnet_cidr
+  dns_resolver_outbound_subnet_cidr = var.dns_resolver_outbound_subnet_cidr
+  dns_resolver_inbound_ip           = var.dns_resolver_inbound_ip
+  ad_forward_domain                 = var.ad_forward_domain
+  ad_dns_servers                    = var.ad_dns_servers
+
   depends_on = [azurerm_resource_provider_registration.network]
 }
 

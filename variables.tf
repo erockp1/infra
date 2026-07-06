@@ -108,6 +108,46 @@ variable "decouple_cloud_dns" {
   default     = false
 }
 
+# --- Option A: DNS Private Resolver + conditional forwarding (corporate) -----
+# The corporate DNS mechanism (multi-DC SRV discovery). Rig stays on option B
+# (decouple_cloud_dns) and leaves this off -> zero-churn. Corporate flips this on
+# and finalizes the ranges/DC IPs against its real network (values-only swap).
+variable "dns_resolver_enabled" {
+  type        = bool
+  description = "Option A on: cloud VNet DNS -> a DNS Private Resolver that conditional-forwards ad_forward_domain to ad_dns_servers and defaults the rest to Azure DNS. Off (default) = option B / DC-DNS. Needs its own ACA-env-from-creation (see decouple_cloud_dns build-time note)."
+  default     = false
+}
+
+variable "dns_resolver_inbound_subnet_cidr" {
+  type        = string
+  description = "/28 in the cloud VNet for the resolver inbound endpoint (must not overlap app_subnet_cidr). Corporate sizes this against its landing zone."
+  default     = "10.50.1.0/28"
+}
+
+variable "dns_resolver_outbound_subnet_cidr" {
+  type        = string
+  description = "/28 in the cloud VNet for the resolver outbound endpoint (no overlap with app/inbound)."
+  default     = "10.50.2.0/28"
+}
+
+variable "dns_resolver_inbound_ip" {
+  type        = string
+  description = "Static IP for the resolver inbound endpoint (in dns_resolver_inbound_subnet_cidr, above .3). The cloud VNet dns_servers points here when dns_resolver_enabled=true."
+  default     = "10.50.1.4"
+}
+
+variable "ad_forward_domain" {
+  type        = string
+  description = "AD domain conditional-forwarded to the DCs. Empty -> domain_realm (rig poc0.lab). CORPORATE: corp.altopenergy.com."
+  default     = ""
+}
+
+variable "ad_dns_servers" {
+  type        = list(string)
+  description = "DC DNS server IPs to forward the AD domain to. CORPORATE (recon): [\"10.0.10.10\" ALTOP-DC01, \"10.0.10.104\" ALTOP-DC02]. Placeholder until finalized against corporate's network."
+  default     = []
+}
+
 # --- Budget / cost guardrail (Chunk 0) -------------------------------------
 variable "budget_alert_email" {
   type        = string
