@@ -50,10 +50,19 @@ resource "azurerm_user_assigned_identity" "app" {
   tags                = var.tags
 }
 
+# Gated by manage_role_assignments: false = the deploy principal can't create role
+# assignments (e.g. corporate, where an ABAC condition blocks it), so an operator
+# creates this AcrPull out-of-band. Default true = rig behaviour.
 resource "azurerm_role_assignment" "acr_pull" {
+  count                = var.manage_role_assignments ? 1 : 0
   scope                = azurerm_container_registry.acr.id
   role_definition_name = "AcrPull"
   principal_id         = azurerm_user_assigned_identity.app.principal_id
+}
+
+moved {
+  from = azurerm_role_assignment.acr_pull
+  to   = azurerm_role_assignment.acr_pull[0]
 }
 
 # --- VNet-integrated Container Apps environment (Consumption profile) -------
@@ -183,7 +192,7 @@ resource "azurerm_key_vault" "shared" {
 # Secrets Officer to WRITE secrets in RBAC mode. Self-granted here; requires the
 # deployer to hold roleAssignments/write (Decision A1 in the handover).
 resource "azurerm_role_assignment" "deployer_secrets_officer" {
-  count                = var.use_key_vault ? 1 : 0
+  count                = (var.use_key_vault && var.manage_role_assignments) ? 1 : 0
   scope                = azurerm_key_vault.shared[0].id
   role_definition_name = "Key Vault Secrets Officer"
   principal_id         = data.azurerm_client_config.current.object_id

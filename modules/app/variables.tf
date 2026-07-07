@@ -51,6 +51,12 @@ variable "use_key_vault" {
   default     = false
 }
 
+variable "manage_role_assignments" {
+  type        = bool
+  description = "true (default) = this module creates its own role assignments (AcrPull, and KV Secrets Officer when use_key_vault). false = the deploy principal can't create role assignments (corporate ABAC); an operator creates them out-of-band."
+  default     = true
+}
+
 variable "acr_sku" {
   type        = string
   description = "ACR SKU."

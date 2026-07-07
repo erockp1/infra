@@ -102,6 +102,12 @@ variable "use_key_vault" {
   default     = false
 }
 
+variable "manage_role_assignments" {
+  type        = bool
+  description = "true (default, rig) = the deploy creates its own role assignments (AcrPull etc.). false (corporate) = the SP can't do roleAssignments/write (ABAC blocks UAA), so an Owner creates AcrPull/KV grants out-of-band."
+  default     = true
+}
+
 variable "decouple_cloud_dns" {
   type        = bool
   description = "Cloud-VNet DNS strategy. false (rig default) = cloud VNet uses the DC as its DNS server (all lookups, incl. public, forward through the DC). true = cloud VNet uses Azure-default DNS for public/Azure names and resolves the DC's FQDN via a pinned A record in the private DNS zone — so cloud-native DNS no longer depends on the DC. NOTE: option B (single DC by name); standard multi-DC AD SRV discovery needs a resolver + conditional forwarding (option A)."
@@ -214,6 +220,13 @@ variable "aca_env_type" {
   }
 }
 
+# --- On-prem simulation gate (rig vs cloud-only corporate) -----------------
+variable "simulate_onprem" {
+  type        = bool
+  description = "true (default, rig) = build the on-prem simulation (on-prem VNet, dc/mgmt subnets + NSGs, on-prem private-DNS link). false = cloud-only build (corporate): the real on-site network is corporate's own, reached over the VPN. Requires deploy_dc=false."
+  default     = true
+}
+
 # --- Real hybrid link: Site-to-Site VPN (Chunk 1b) -------------------------
 variable "deploy_vpn" {
   type        = bool
@@ -229,8 +242,8 @@ variable "vpn_simulate_onprem_side" {
 
 variable "vpn_sku" {
   type        = string
-  description = "VPN gateway SKU (RouteBased). VpnGw1 is the smallest production-grade S2S SKU."
-  default     = "VpnGw1"
+  description = "VPN gateway SKU (RouteBased). VpnGw1AZ is the smallest current production S2S SKU (Azure retired the non-AZ VpnGw1-5 SKUs)."
+  default     = "VpnGw1AZ"
 }
 
 variable "vpn_shared_key" {
@@ -254,8 +267,26 @@ variable "onprem_gateway_subnet_cidr" {
 
 variable "vpn_onprem_device_public_ip" {
   type        = string
-  description = "CORPORATE: public IP of the real on-site VPN device (used when vpn_simulate_onprem_side=false)."
+  description = "CORPORATE: STATIC public IP of the real on-site VPN device (used when vpn_simulate_onprem_side=false and vpn_onprem_device_fqdn is empty)."
   default     = ""
+}
+
+variable "vpn_onprem_device_fqdn" {
+  type        = string
+  description = "CORPORATE: FQDN of the real on-site VPN device when it has a DYNAMIC public IP (e.g. a Meraki MX at <name>.dynamic-m.com). Takes precedence over vpn_onprem_device_public_ip; the LNG peers by gateway_fqdn (Azure re-resolves it)."
+  default     = ""
+}
+
+variable "vpn_use_policy_based_traffic_selectors" {
+  type        = bool
+  description = "true = policy-based (subnet-specific) traffic selectors on the S2S connection — required for a policy-based far-end device like a Meraki MX. false (default) = route-based any-to-any."
+  default     = false
+}
+
+variable "vpn_use_custom_ipsec_policy" {
+  type        = bool
+  description = "true = pin an explicit IKEv2 proposal (AES256/SHA256/DHGroup14 · AES256/SHA256/PFS14 · 3600s) on the S2S connection — required for a peer that mandates PFS (e.g. Meraki PFS group 14), which Azure's default policy omits. false (default) = Azure default."
+  default     = false
 }
 
 variable "vpn_onprem_address_spaces" {

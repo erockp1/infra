@@ -86,6 +86,12 @@ variable "use_key_vault" {
   default     = false
 }
 
+variable "manage_role_assignments" {
+  type        = bool
+  description = "true (default) = this module creates its own role assignments (AcrPull, and KV Secrets User when use_key_vault). false = the deploy principal can't create role assignments (corporate ABAC); an operator creates them out-of-band."
+  default     = true
+}
+
 variable "key_vault_id" {
   type        = string
   description = "Shared Key Vault resource ID (from module.app). Required when use_key_vault=true."

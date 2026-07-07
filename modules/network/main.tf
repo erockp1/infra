@@ -57,8 +57,14 @@ resource "azurerm_subnet" "app" {
   }
 }
 
-# --- On-prem-sim VNet + dc + mgmt subnets ----------------------------------
+# --- On-prem-SIM VNet + dc + mgmt subnets -----------------------------------
+# The entire on-prem SIMULATION is gated by var.simulate_onprem (default true =
+# rig zero-churn). A cloud-only build (corporate) sets simulate_onprem=false: the
+# real on-site network lives on corporate's own hardware, reached over the VPN, so
+# the cloud never builds a stand-in VNet/subnets/NSGs. Valid only with
+# deploy_dc=false (the DC module consumes these subnets) and enable_peering=false.
 resource "azurerm_virtual_network" "onprem" {
+  count               = var.simulate_onprem ? 1 : 0
   name                = "vnet-${var.name_prefix}-onprem"
   location            = local.rg_location
   resource_group_name = local.rg_name
@@ -68,16 +74,18 @@ resource "azurerm_virtual_network" "onprem" {
 }
 
 resource "azurerm_subnet" "dc" {
+  count                = var.simulate_onprem ? 1 : 0
   name                 = "snet-dc"
   resource_group_name  = local.rg_name
-  virtual_network_name = azurerm_virtual_network.onprem.name
+  virtual_network_name = azurerm_virtual_network.onprem[0].name
   address_prefixes     = [var.dc_subnet_cidr]
 }
 
 resource "azurerm_subnet" "mgmt" {
+  count                = var.simulate_onprem ? 1 : 0
   name                 = "snet-mgmt"
   resource_group_name  = local.rg_name
-  virtual_network_name = azurerm_virtual_network.onprem.name
+  virtual_network_name = azurerm_virtual_network.onprem[0].name
   address_prefixes     = [var.mgmt_subnet_cidr]
 }
 
@@ -92,7 +100,7 @@ resource "azurerm_virtual_network_peering" "cloud_to_onprem" {
   name                         = "peer-cloud-to-onprem"
   resource_group_name          = local.rg_name
   virtual_network_name         = azurerm_virtual_network.cloud.name
-  remote_virtual_network_id    = azurerm_virtual_network.onprem.id
+  remote_virtual_network_id    = azurerm_virtual_network.onprem[0].id
   allow_virtual_network_access = true
   allow_forwarded_traffic      = true
   allow_gateway_transit        = false
@@ -103,7 +111,7 @@ resource "azurerm_virtual_network_peering" "onprem_to_cloud" {
   count                        = var.enable_peering ? 1 : 0
   name                         = "peer-onprem-to-cloud"
   resource_group_name          = local.rg_name
-  virtual_network_name         = azurerm_virtual_network.onprem.name
+  virtual_network_name         = azurerm_virtual_network.onprem[0].name
   remote_virtual_network_id    = azurerm_virtual_network.cloud.id
   allow_virtual_network_access = true
   allow_forwarded_traffic      = true
@@ -136,8 +144,10 @@ resource "azurerm_private_dns_zone" "realm" {
 # (dc_hostname.domain_realm -> dc_static_ip). Azure-provided DNS answers this for
 # VNets linked to the zone. Gated off by default -> rig zero-churn.
 resource "azurerm_private_dns_a_record" "dc" {
-  count               = var.decouple_cloud_dns ? 1 : 0
-  name                = var.dc_hostname
+  count = var.decouple_cloud_dns ? 1 : 0
+  # Azure requires DNS record names lower-cased; dc_hostname may be upper (ALTOP-DC01).
+  # DNS is case-insensitive, so resolution of the mixed-case FQDN is unaffected.
+  name                = lower(var.dc_hostname)
   zone_name           = azurerm_private_dns_zone.realm.name
   resource_group_name = local.rg_name
   ttl                 = 300
@@ -154,10 +164,11 @@ resource "azurerm_private_dns_zone_virtual_network_link" "cloud" {
 }
 
 resource "azurerm_private_dns_zone_virtual_network_link" "onprem" {
+  count                 = var.simulate_onprem ? 1 : 0
   name                  = "link-onprem"
   resource_group_name   = local.rg_name
   private_dns_zone_name = azurerm_private_dns_zone.realm.name
-  virtual_network_id    = azurerm_virtual_network.onprem.id
+  virtual_network_id    = azurerm_virtual_network.onprem[0].id
   registration_enabled  = false
   tags                  = var.tags
 }
@@ -281,6 +292,7 @@ resource "azurerm_private_dns_resolver_virtual_network_link" "cloud" {
 # Rules are added in later chunks (SSH in Chunk 2, 636 in Chunk 5/6). Default
 # NSG rules already deny inbound internet while allowing intra-VNet + outbound.
 resource "azurerm_network_security_group" "dc" {
+  count               = var.simulate_onprem ? 1 : 0
   name                = "nsg-${var.name_prefix}-dc"
   location            = local.rg_location
   resource_group_name = local.rg_name
@@ -288,6 +300,7 @@ resource "azurerm_network_security_group" "dc" {
 }
 
 resource "azurerm_network_security_group" "mgmt" {
+  count               = var.simulate_onprem ? 1 : 0
   name                = "nsg-${var.name_prefix}-mgmt"
   location            = local.rg_location
   resource_group_name = local.rg_name
@@ -302,16 +315,62 @@ resource "azurerm_network_security_group" "app" {
 }
 
 resource "azurerm_subnet_network_security_group_association" "dc" {
-  subnet_id                 = azurerm_subnet.dc.id
-  network_security_group_id = azurerm_network_security_group.dc.id
+  count                     = var.simulate_onprem ? 1 : 0
+  subnet_id                 = azurerm_subnet.dc[0].id
+  network_security_group_id = azurerm_network_security_group.dc[0].id
 }
 
 resource "azurerm_subnet_network_security_group_association" "mgmt" {
-  subnet_id                 = azurerm_subnet.mgmt.id
-  network_security_group_id = azurerm_network_security_group.mgmt.id
+  count                     = var.simulate_onprem ? 1 : 0
+  subnet_id                 = azurerm_subnet.mgmt[0].id
+  network_security_group_id = azurerm_network_security_group.mgmt[0].id
 }
 
 resource "azurerm_subnet_network_security_group_association" "app" {
   subnet_id                 = azurerm_subnet.app.id
   network_security_group_id = azurerm_network_security_group.app.id
+}
+
+# --- Zero-churn migration for the simulate_onprem gate ----------------------
+# Adding count to the on-prem-sim resources moves their addresses to [0]. These
+# blocks keep the rig's existing state churn-free (same pattern as the peering /
+# RP-registration gates).
+moved {
+  from = azurerm_virtual_network.onprem
+  to   = azurerm_virtual_network.onprem[0]
+}
+
+moved {
+  from = azurerm_subnet.dc
+  to   = azurerm_subnet.dc[0]
+}
+
+moved {
+  from = azurerm_subnet.mgmt
+  to   = azurerm_subnet.mgmt[0]
+}
+
+moved {
+  from = azurerm_private_dns_zone_virtual_network_link.onprem
+  to   = azurerm_private_dns_zone_virtual_network_link.onprem[0]
+}
+
+moved {
+  from = azurerm_network_security_group.dc
+  to   = azurerm_network_security_group.dc[0]
+}
+
+moved {
+  from = azurerm_network_security_group.mgmt
+  to   = azurerm_network_security_group.mgmt[0]
+}
+
+moved {
+  from = azurerm_subnet_network_security_group_association.dc
+  to   = azurerm_subnet_network_security_group_association.dc[0]
+}
+
+moved {
+  from = azurerm_subnet_network_security_group_association.mgmt
+  to   = azurerm_subnet_network_security_group_association.mgmt[0]
 }

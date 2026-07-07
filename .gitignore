@@ -51,6 +51,7 @@ corporate/sp.env
 corporate/backend.corp.hcl
 corporate/corp.tfvars
 corporate/*.log
+corporate/ANANTA_VPN_HANDOFF.md
 .terraform-corp/
 
 # Integrated Key Vault validation (kvval/) — real config/state/logs

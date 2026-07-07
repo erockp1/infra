@@ -14,12 +14,13 @@ output "cloud_vnet_name" {
   value = azurerm_virtual_network.cloud.name
 }
 
+# On-prem-sim outputs return null when simulate_onprem=false (cloud-only build).
 output "onprem_vnet_id" {
-  value = azurerm_virtual_network.onprem.id
+  value = one(azurerm_virtual_network.onprem[*].id)
 }
 
 output "onprem_vnet_name" {
-  value = azurerm_virtual_network.onprem.name
+  value = one(azurerm_virtual_network.onprem[*].name)
 }
 
 output "app_subnet_id" {
@@ -27,27 +28,27 @@ output "app_subnet_id" {
 }
 
 output "dc_subnet_id" {
-  value = azurerm_subnet.dc.id
+  value = one(azurerm_subnet.dc[*].id)
 }
 
 output "mgmt_subnet_id" {
-  value = azurerm_subnet.mgmt.id
+  value = one(azurerm_subnet.mgmt[*].id)
 }
 
 output "dc_nsg_id" {
-  value = azurerm_network_security_group.dc.id
+  value = one(azurerm_network_security_group.dc[*].id)
 }
 
 output "dc_nsg_name" {
-  value = azurerm_network_security_group.dc.name
+  value = one(azurerm_network_security_group.dc[*].name)
 }
 
 output "mgmt_nsg_id" {
-  value = azurerm_network_security_group.mgmt.id
+  value = one(azurerm_network_security_group.mgmt[*].id)
 }
 
 output "mgmt_nsg_name" {
-  value = azurerm_network_security_group.mgmt.name
+  value = one(azurerm_network_security_group.mgmt[*].name)
 }
 
 output "app_nsg_id" {

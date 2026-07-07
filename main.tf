@@ -28,9 +28,11 @@ module "network" {
   create_resource_groups = var.create_resource_groups
   rg_net_name            = local.rg_net_name
 
-  # Drop the simulated peering when the real VPN gateway is deployed — the S2S
-  # tunnel replaces it as the cloud<->on-prem transport.
-  enable_peering = !var.deploy_vpn
+  # Build the on-prem simulation on the rig (default true); a cloud-only build
+  # (corporate) sets simulate_onprem=false. Peering exists only when we simulate
+  # the on-prem side AND haven't replaced it with the real VPN gateway.
+  simulate_onprem = var.simulate_onprem
+  enable_peering  = var.simulate_onprem && !var.deploy_vpn
 
   cloud_vnet_cidr  = var.cloud_vnet_cidr
   onprem_vnet_cidr = var.onprem_vnet_cidr
@@ -93,11 +95,16 @@ module "vpn" {
   onprem_gateway_subnet_cidr = var.onprem_gateway_subnet_cidr
 
   # Corporate real-device inputs (ignored when simulate_onprem_side=true).
+  # Provide EITHER a static IP OR an FQDN (for a dynamic-IP device like a Meraki MX).
   onprem_device_public_ip = var.vpn_onprem_device_public_ip
+  onprem_device_fqdn      = var.vpn_onprem_device_fqdn
   onprem_address_spaces   = var.vpn_onprem_address_spaces
 
   vpn_sku        = var.vpn_sku
   vpn_shared_key = var.vpn_shared_key
+
+  use_policy_based_traffic_selectors = var.vpn_use_policy_based_traffic_selectors
+  use_custom_ipsec_policy            = var.vpn_use_custom_ipsec_policy
 
   depends_on = [azurerm_resource_provider_registration.network]
 }
@@ -167,9 +174,10 @@ module "app" {
   app_image_pushed = var.app_image_pushed
 
   # Shared Key Vault substrate (gated by use_key_vault; off = rig zero-churn).
-  tenant_id     = var.tenant_id
-  unique_suffix = random_string.suffix.result
-  use_key_vault = var.use_key_vault
+  tenant_id               = var.tenant_id
+  unique_suffix           = random_string.suffix.result
+  use_key_vault           = var.use_key_vault
+  manage_role_assignments = var.manage_role_assignments
 
   dc_fqdn               = local.dc_fqdn
   base_dn               = var.base_dn
@@ -206,6 +214,7 @@ module "quicksignals" {
   unique_suffix                = random_string.suffix.result
   key_vault_id                 = module.app[0].key_vault_id
   use_key_vault                = var.use_key_vault
+  manage_role_assignments      = var.manage_role_assignments
 
   image_tag         = var.quicksignals_image_tag
   image_pushed      = var.quicksignals_image_pushed
@@ -250,19 +259,25 @@ module "frontdoor" {
   resource_group_name = module.app[0].rg_app_name
 
   # One endpoint per app, each with its own SPA origin (/*) and API origin
-  # (the app's route prefixes). Both apps share the profile + WAF + FDID.
-  apps = {
-    quicksignals = {
-      spa_web_host       = module.quicksignals[0].spa_web_host
-      aca_fqdn           = module.quicksignals[0].app_fqdn
-      api_route_patterns = ["/login/*", "/quicksignal/*", "/healthz", "/static/*", "/admin/*"]
-    }
-    baldaydashboard = {
-      spa_web_host       = module.baldaydashboard[0].spa_web_host
-      aca_fqdn           = module.baldaydashboard[0].app_fqdn
-      api_route_patterns = ["/login/*", "/balday/*", "/healthz", "/static/*", "/admin/*"]
-    }
-  }
+  # (the app's route prefixes). Apps share the profile + WAF + FDID. Each entry is
+  # gated on its own deploy flag so a subset (e.g. corporate = QuickSignals only)
+  # is valid; on the rig both flags are true -> identical map (zero churn).
+  apps = merge(
+    var.deploy_quicksignals ? {
+      quicksignals = {
+        spa_web_host       = module.quicksignals[0].spa_web_host
+        aca_fqdn           = module.quicksignals[0].app_fqdn
+        api_route_patterns = ["/login/*", "/quicksignal/*", "/healthz", "/static/*", "/admin/*"]
+      }
+    } : {},
+    var.deploy_baldaydashboard ? {
+      baldaydashboard = {
+        spa_web_host       = module.baldaydashboard[0].spa_web_host
+        aca_fqdn           = module.baldaydashboard[0].app_fqdn
+        api_route_patterns = ["/login/*", "/balday/*", "/healthz", "/static/*", "/admin/*"]
+      }
+    } : {},
+  )
 
   depends_on = [module.quicksignals, module.baldaydashboard]
 }
@@ -289,6 +304,7 @@ module "baldaydashboard" {
   unique_suffix                = random_string.suffix.result
   key_vault_id                 = module.app[0].key_vault_id
   use_key_vault                = var.use_key_vault
+  manage_role_assignments      = var.manage_role_assignments
 
   image_tag         = var.baldaydashboard_image_tag
   image_pushed      = var.baldaydashboard_image_pushed

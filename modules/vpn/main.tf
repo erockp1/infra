@@ -32,7 +32,9 @@ resource "azurerm_public_ip" "cloud_gw" {
   location            = var.location
   allocation_method   = "Static" # Standard SKU PIPs are always Static
   sku                 = "Standard"
-  tags                = var.tags
+  # AZ VPN gateway SKUs require the associated public IP to be zone-configured.
+  zones = ["1", "2", "3"]
+  tags  = var.tags
 }
 
 resource "azurerm_virtual_network_gateway" "cloud" {
@@ -72,6 +74,7 @@ resource "azurerm_public_ip" "onprem_gw" {
   location            = var.location
   allocation_method   = "Static"
   sku                 = "Standard"
+  zones               = ["1", "2", "3"]
   tags                = var.tags
 }
 
@@ -100,14 +103,20 @@ resource "azurerm_virtual_network_gateway" "onprem" {
 # --- Local Network Gateways (the "far end" definitions) --------------------
 # On the CLOUD side, the far end is the on-site network. In the rig sim it is our
 # own on-prem gateway's public IP + the on-prem-sim CIDR; in corporate it is the
-# real device IP + the real on-site CIDRs.
+# real device (IP or FQDN) + the real on-site CIDRs.
+#
+# Address vs FQDN: a device on a STATIC public IP uses gateway_address; a device on
+# a DYNAMIC IP behind dynamic DNS (e.g. a Meraki MX at *.dynamic-m.com) uses
+# gateway_fqdn, which Azure re-resolves periodically. Exactly one is set — the other
+# is null (omitted). Rig sim always uses the sim gateway's IP.
 resource "azurerm_local_network_gateway" "onprem_from_cloud" {
   name                = "lng-${var.name_prefix}-onprem"
   resource_group_name = var.rg_name
   location            = var.location
   tags                = var.tags
 
-  gateway_address = var.simulate_onprem_side ? azurerm_public_ip.onprem_gw[0].ip_address : var.onprem_device_public_ip
+  gateway_address = var.simulate_onprem_side ? azurerm_public_ip.onprem_gw[0].ip_address : (var.onprem_device_fqdn != "" ? null : var.onprem_device_public_ip)
+  gateway_fqdn    = var.simulate_onprem_side ? null : (var.onprem_device_fqdn != "" ? var.onprem_device_fqdn : null)
   address_space   = var.simulate_onprem_side ? [var.onprem_vnet_cidr] : var.onprem_address_spaces
 }
 
@@ -135,6 +144,27 @@ resource "azurerm_virtual_network_gateway_connection" "cloud_to_onprem" {
   virtual_network_gateway_id = azurerm_virtual_network_gateway.cloud.id
   local_network_gateway_id   = azurerm_local_network_gateway.onprem_from_cloud.id
   shared_key                 = var.vpn_shared_key
+
+  # Policy-based (subnet-specific) traffic selectors. Needed when the far end is a
+  # policy-based device (e.g. a Meraki MX "non-Meraki peer"), which negotiates on
+  # specific subnet pairs rather than the route-based any-to-any Azure defaults.
+  use_policy_based_traffic_selectors = var.use_policy_based_traffic_selectors
+
+  # Explicit IKEv2 proposal. Azure's DEFAULT policy does not offer PFS on Phase 2,
+  # so a peer that requires PFS (e.g. a Meraki set to PFS group 14) never matches.
+  # Pin the exact proposal the peer uses.
+  dynamic "ipsec_policy" {
+    for_each = var.use_custom_ipsec_policy ? [1] : []
+    content {
+      dh_group         = "DHGroup14"
+      ike_encryption   = "AES256"
+      ike_integrity    = "SHA256"
+      ipsec_encryption = "AES256"
+      ipsec_integrity  = "SHA256"
+      pfs_group        = "PFS14"
+      sa_lifetime      = 3600
+    }
+  }
 }
 
 # On-prem-sim gateway -> cloud (rig only; corporate's real device owns this side).
@@ -149,4 +179,6 @@ resource "azurerm_virtual_network_gateway_connection" "onprem_to_cloud" {
   virtual_network_gateway_id = azurerm_virtual_network_gateway.onprem[0].id
   local_network_gateway_id   = azurerm_local_network_gateway.cloud_from_onprem[0].id
   shared_key                 = var.vpn_shared_key
+
+  use_policy_based_traffic_selectors = var.use_policy_based_traffic_selectors
 }

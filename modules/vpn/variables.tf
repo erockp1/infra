@@ -64,9 +64,18 @@ variable "onprem_gateway_subnet_cidr" {
 }
 
 # --- Corporate real device (only when simulate_onprem_side=false) ----------
+# Provide EITHER onprem_device_public_ip (static IP) OR onprem_device_fqdn (dynamic
+# IP behind dynamic DNS). If onprem_device_fqdn is set it wins and the LNG peers by
+# FQDN (Azure re-resolves it) — the right choice for a Meraki MX on *.dynamic-m.com.
 variable "onprem_device_public_ip" {
   type        = string
-  description = "Public IP of the REAL on-site VPN device (corporate). Used as the Local Network Gateway address when simulate_onprem_side=false."
+  description = "STATIC public IP of the REAL on-site VPN device (corporate). Used as the Local Network Gateway address when simulate_onprem_side=false and onprem_device_fqdn is empty."
+  default     = ""
+}
+
+variable "onprem_device_fqdn" {
+  type        = string
+  description = "FQDN of the REAL on-site VPN device (corporate) when it has a DYNAMIC public IP (e.g. a Meraki MX at <name>.dynamic-m.com). When set, the LNG peers by gateway_fqdn instead of gateway_address. Takes precedence over onprem_device_public_ip."
   default     = ""
 }
 
@@ -79,12 +88,24 @@ variable "onprem_address_spaces" {
 # --- Gateway sizing / IPsec ------------------------------------------------
 variable "vpn_sku" {
   type        = string
-  description = "Virtual network gateway SKU (RouteBased). VpnGw1 is the smallest production-grade S2S SKU; Basic is cheaper but legacy and blocks some features."
-  default     = "VpnGw1"
+  description = "Virtual network gateway SKU (RouteBased). VpnGw1AZ is the smallest current production S2S SKU — Azure retired the non-AZ VpnGw1-5 SKUs (must be VpnGw1-5AZ). Requires a Standard (zone-redundant) public IP."
+  default     = "VpnGw1AZ"
 }
 
 variable "vpn_shared_key" {
   type        = string
   description = "IPsec pre-shared key for the S2S connection(s). TEST-ONLY on the rig; corporate sources it from Key Vault / is agreed with the network team."
   sensitive   = true
+}
+
+variable "use_policy_based_traffic_selectors" {
+  type        = bool
+  description = "true = present policy-based (subnet-specific) traffic selectors on the connection. Required when the far end is a policy-based device (e.g. a Meraki MX non-Meraki peer). false (default) = route-based any-to-any."
+  default     = false
+}
+
+variable "use_custom_ipsec_policy" {
+  type        = bool
+  description = "true = pin an explicit IKEv2 proposal on the cloud-side connection (AES256/SHA256/DHGroup14 phase 1; AES256/SHA256/PFS14 phase 2, 3600s SA). Required for a peer that mandates PFS (e.g. Meraki PFS group 14), which Azure's default policy does not offer. false (default) = Azure default policy."
+  default     = false
 }

@@ -41,10 +41,17 @@ resource "azurerm_user_assigned_identity" "app" {
   tags                = var.tags
 }
 
+# Gated by manage_role_assignments (see modules/app): false = created out-of-band.
 resource "azurerm_role_assignment" "acr_pull" {
+  count                = var.manage_role_assignments ? 1 : 0
   scope                = var.acr_id
   role_definition_name = "AcrPull"
   principal_id         = azurerm_user_assigned_identity.app.principal_id
+}
+
+moved {
+  from = azurerm_role_assignment.acr_pull
+  to   = azurerm_role_assignment.acr_pull[0]
 }
 
 # --- Shared Key Vault wiring (use_key_vault=true) ---------------------------
@@ -54,7 +61,7 @@ resource "azurerm_role_assignment" "acr_pull" {
 # assumed production posture — per-app scoping (a vault per app, or secret-scoped
 # grants) is the likely corporate-security call. Flagged, not silently defaulted.
 resource "azurerm_role_assignment" "kv_secrets_user" {
-  count                = var.use_key_vault ? 1 : 0
+  count                = (var.use_key_vault && var.manage_role_assignments) ? 1 : 0
   scope                = var.key_vault_id
   role_definition_name = "Key Vault Secrets User"
   principal_id         = azurerm_user_assigned_identity.app.principal_id

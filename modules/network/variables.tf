@@ -59,9 +59,15 @@ variable "domain_realm" {
   description = "AD realm — also the private DNS zone name."
 }
 
+variable "simulate_onprem" {
+  type        = bool
+  description = "true (default, rig) = build the on-prem SIMULATION (on-prem VNet, dc/mgmt subnets, dc/mgmt NSGs, the on-prem private-DNS link). false (corporate cloud-only) = build only the cloud side; the real on-site network is corporate's own, reached over the VPN. Only valid with deploy_dc=false and enable_peering=false."
+  default     = true
+}
+
 variable "enable_peering" {
   type        = bool
-  description = "true (default) = join the cloud + on-prem-sim VNets with bidirectional peering (the rig's simulated hybrid link). false = drop the peering because the real VPN gateway (modules/vpn) now carries cloud<->on-prem traffic."
+  description = "true (default) = join the cloud + on-prem-sim VNets with bidirectional peering (the rig's simulated hybrid link). false = drop the peering (real VPN gateway carries traffic, or cloud-only with simulate_onprem=false). Must be false when simulate_onprem=false."
   default     = true
 }
 
