@@ -25,6 +25,23 @@ resource "azurerm_cdn_frontdoor_endpoint" "this" {
   tags                     = var.tags
 }
 
+# --- Custom domain (optional, per app) --------------------------------------
+# Gated on the app declaring a custom_domain. Azure emits a validation_token to
+# publish as a _dnsauth.<host> TXT record; the free managed cert issues after DNS
+# validation. The ROUTE association (which makes the domain actually serve) is a
+# SEPARATE step done once the domain shows Validated — so creating this is
+# impact-free on the live default endpoint.
+resource "azurerm_cdn_frontdoor_custom_domain" "this" {
+  for_each                 = { for k, v in var.apps : k => v if v.custom_domain != "" }
+  name                     = "cd-${var.name_prefix}-${each.key}"
+  cdn_frontdoor_profile_id = azurerm_cdn_frontdoor_profile.this.id
+  host_name                = each.value.custom_domain
+
+  tls {
+    certificate_type = "ManagedCertificate"
+  }
+}
+
 # --- SPA origin group + origin (per app) ------------------------------------
 resource "azurerm_cdn_frontdoor_origin_group" "spa" {
   for_each                 = var.apps

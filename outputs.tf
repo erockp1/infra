@@ -116,7 +116,8 @@ output "entra_external_id" {
 output "frontdoor" {
   description = "Front Door per-app endpoints + FDID (null until deploy_frontdoor). Feed front_door_id into <app>_front_door_id and re-apply to arm the origin lock."
   value = var.deploy_frontdoor ? {
-    front_door_id = module.frontdoor[0].front_door_id
-    endpoints     = module.frontdoor[0].endpoint_urls
+    front_door_id  = module.frontdoor[0].front_door_id
+    endpoints      = module.frontdoor[0].endpoint_urls
+    custom_domains = module.frontdoor[0].custom_domain_validation
   } : null
 }

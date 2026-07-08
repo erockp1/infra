@@ -270,6 +270,7 @@ module "frontdoor" {
         spa_web_host       = module.quicksignals[0].spa_web_host
         aca_fqdn           = module.quicksignals[0].app_fqdn
         api_route_patterns = ["/login/*", "/quicksignal/*", "/healthz", "/static/*", "/admin/*"]
+        custom_domain      = var.quicksignals_custom_domain
       }
     } : {},
     var.deploy_baldaydashboard ? {

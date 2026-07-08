@@ -556,6 +556,12 @@ variable "alert_sms_phone" {
   default     = ""
 }
 
+variable "quicksignals_custom_domain" {
+  type        = string
+  description = "Custom domain fronting QuickSignals via Front Door (e.g. galaxy.altopenergy.com). Empty = default *.azurefd.net endpoint only. Creating it mints a _dnsauth TXT validation token (frontdoor output custom_domains); route association is a later step after DNS validates."
+  default     = ""
+}
+
 variable "quicksignals_front_door_id" {
   type        = string
   description = "Front Door resource_guid -> the app's FRONT_DOOR_ID (origin lock). Two-phase: empty on the FD-creating apply, then set to module.frontdoor's front_door_id output and re-apply."
