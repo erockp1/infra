@@ -14,12 +14,16 @@ endpoint + its own custom domain; DNS is one CNAME + one TXT per app.
 > Front Door. If any of their DNS records (`_dnsauth.galaxy*`, `galaxy`, `galaxy.quicksignals`,
 > `galaxy.balday`) were ever added at GoDaddy, **remove them** — retired.
 
-## Current status
-- **QuickSignals** — LIVE via `ep-altop-quicksignals-aqfbfxfrc4aedrgv.z02.azurefd.net` (Entra
-  login on that host today). `qs.galaxy` custom domain created, **Pending** DNS.
-- **BalDay** — LIVE via `ep-altop-baldaydashboard-faa7g3egakcnetb6.z02.azurefd.net` (container app
-  Running/Healthy; Entra login tested on that host with an INTERIM redirect URI). `balday.galaxy`
-  custom domain created, **Pending** DNS.
+## Current status — ✅ CUTOVER COMPLETE (2026-07-08)
+- **QuickSignals — LIVE on `https://qs.galaxy.altopenergy.com`.** DNS in, domain Approved, managed
+  cert issued, `ENTRA_REDIRECT_URI` flipped to the galaxy host, sign-in + sign-out verified in-browser.
+- **BalDay — LIVE on `https://balday.galaxy.altopenergy.com`.** DNS in, domain Approved, cert issued
+  (propagated to edge after QS — needed a strict consecutive-200 gate), `ENTRA_REDIRECT_URI` flipped,
+  login 302 verified against the galaxy callback.
+- App reg `2f706d24-…` pruned to 6 live redirect URIs (both galaxy callbacks + azurefd fallbacks;
+  retired `galaxy.altopenergy.com` + `galaxy.balday` callbacks removed).
+- The old `*.azurefd.net` endpoints keep serving as fallbacks. Steps below are the general recipe
+  (already executed for both apps).
 
 ## The DNS records (admin → GoDaddy, zone `altopenergy.com`)
 Host part only in the Name field; no quotes on the TXT values. TTL 1 Hour.
