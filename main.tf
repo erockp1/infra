@@ -318,10 +318,22 @@ module "baldaydashboard" {
     local.cloud_app_env,
     var.baldaydashboard_stub_permissions ? { AUTH_STUB_PERMISSIONS = "true" } : {},
     var.baldaydashboard_front_door_id != "" ? { FRONT_DOOR_ID = var.baldaydashboard_front_door_id } : {},
+    # Cloud Entra login (POC pilot). When enabled, the app serves /login/entra/* and
+    # resolves users by email against AltopPermissions (so keep stub_permissions=false).
+    var.baldaydashboard_entra_enabled ? {
+      ENTRA_ENABLED      = "true"
+      ENTRA_AUTHORITY    = var.baldaydashboard_entra_authority
+      ENTRA_CLIENT_ID    = var.baldaydashboard_entra_client_id
+      ENTRA_REDIRECT_URI = var.baldaydashboard_entra_redirect_uri
+      ENTRA_SCOPES       = var.baldaydashboard_entra_scopes
+    } : {},
   )
-  ldap_bind_password = var.bind_account_password
+  ldap_bind_password  = var.bind_account_password
+  entra_client_secret = var.baldaydashboard_entra_client_secret
 
-  min_replicas = 1
+  # Two warm replicas: redundancy + load spread (mirrors QuickSignals; see the
+  # 2026-07-07 autoscaler-flap incident note on the quicksignals module call).
+  min_replicas = 2
 
   depends_on = [module.app]
 }
@@ -345,6 +357,27 @@ module "alerts" {
   sms_phone        = var.alert_sms_phone
 
   depends_on = [module.quicksignals]
+}
+
+# Chunk 8b — Alerts for BalDayDashboard. Same shape as the QuickSignals alerts, a
+# separate call (the alerts module is parameterized on app_label/container_app_id, so
+# no module change) — its own action group + metric alerts. Gated on the BalDay app
+# existing (image pushed) for a valid alert scope; shares the alert receivers.
+module "alerts_baldaydashboard" {
+  source = "./modules/alerts"
+  count  = (var.deploy_alerts && var.deploy_baldaydashboard && var.baldaydashboard_image_pushed) ? 1 : 0
+
+  name_prefix         = var.name_prefix
+  tags                = local.tags
+  resource_group_name = module.app[0].rg_app_name
+  app_label           = "baldaydashboard"
+  container_app_id    = module.baldaydashboard[0].app_id
+
+  emails           = var.alert_emails
+  sms_country_code = var.alert_sms_country_code
+  sms_phone        = var.alert_sms_phone
+
+  depends_on = [module.baldaydashboard]
 }
 
 # Chunk 9 — Entra External ID (CIAM) external tenant. A standalone, gated

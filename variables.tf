@@ -612,6 +612,49 @@ variable "baldaydashboard_custom_domain" {
   default     = ""
 }
 
+# --- BalDayDashboard cloud Entra login (mirrors quicksignals_entra_*) ----------
+# Corporate reuses the QuickSignals workforce app registration (altop-quicksignals-poc):
+# _authority / _client_id / _client_secret are the SAME values as the quicksignals_entra_*
+# set; only _redirect_uri differs (BalDay's own Front Door host callback, registered on
+# that shared app reg). Keep baldaydashboard_stub_permissions=false so email->AltopPermissions
+# resolves real roles.
+variable "baldaydashboard_entra_enabled" {
+  type        = bool
+  description = "Turn on the cloud Entra login path for BalDayDashboard (sets ENTRA_ENABLED=true)."
+  default     = false
+}
+
+variable "baldaydashboard_entra_authority" {
+  type        = string
+  description = "Entra authority for BalDayDashboard: https://login.microsoftonline.com/<tenant-guid> (workforce) — same value as quicksignals_entra_authority when the app reg is shared."
+  default     = ""
+}
+
+variable "baldaydashboard_entra_client_id" {
+  type        = string
+  description = "Entra app-registration client id (appId) for BalDayDashboard — same as quicksignals_entra_client_id when reusing the QuickSignals app reg."
+  default     = ""
+}
+
+variable "baldaydashboard_entra_redirect_uri" {
+  type        = string
+  description = "OIDC callback URL registered on the app reg: https://<balday-front-door-host>/login/entra/callback/. Two-phase, like the Front Door ID (fill once Front Door is up)."
+  default     = ""
+}
+
+variable "baldaydashboard_entra_scopes" {
+  type        = string
+  description = "Extra OIDC scopes (comma-separated). openid/profile/offline_access are added by MSAL automatically."
+  default     = "email"
+}
+
+variable "baldaydashboard_entra_client_secret" {
+  type        = string
+  description = "Entra app-registration client secret for BalDayDashboard (TEST-ONLY inline secret; git-ignored tfvars only) — same as quicksignals_entra_client_secret when the app reg is shared. Null = omit."
+  sensitive   = true
+  default     = null
+}
+
 # --- Entra External ID / CIAM prototype (Chunk 9) --------------------------
 # A standalone, gated proof of a second identity source (Cognito-equivalent user
 # pool) for non-AD users. Module creates ONLY the external tenant; the in-tenant
