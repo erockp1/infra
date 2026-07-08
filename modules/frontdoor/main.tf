@@ -121,7 +121,10 @@ resource "azurerm_cdn_frontdoor_route" "aca" {
   patterns_to_match      = each.value.api_route_patterns
   forwarding_protocol    = "HttpsOnly"
   https_redirect_enabled = true
-  link_to_default_domain = true
+  # Keep serving the default *.azurefd.net host; ADD the custom domain (if any) so the
+  # same route also serves it. Additive — the default domain is untouched.
+  link_to_default_domain          = true
+  cdn_frontdoor_custom_domain_ids = each.value.custom_domain != "" ? [azurerm_cdn_frontdoor_custom_domain.this[each.key].id] : []
 }
 
 resource "azurerm_cdn_frontdoor_route" "spa" {
@@ -130,12 +133,74 @@ resource "azurerm_cdn_frontdoor_route" "spa" {
   cdn_frontdoor_endpoint_id     = azurerm_cdn_frontdoor_endpoint.this[each.key].id
   cdn_frontdoor_origin_group_id = azurerm_cdn_frontdoor_origin_group.spa[each.key].id
   cdn_frontdoor_origin_ids      = [azurerm_cdn_frontdoor_origin.spa[each.key].id]
+  # Stamp Cache-Control on the SPA responses (see rule set below). Shared across
+  # all apps — the rules match on path, which is identical for every SPA.
+  cdn_frontdoor_rule_set_ids = [azurerm_cdn_frontdoor_rule_set.spa_cache.id]
 
   supported_protocols    = ["Http", "Https"]
   patterns_to_match      = ["/*"]
   forwarding_protocol    = "HttpsOnly"
   https_redirect_enabled = true
-  link_to_default_domain = true
+  # Keep serving the default *.azurefd.net host; ADD the custom domain (if any) so the
+  # same route also serves it. Additive — the default domain is untouched.
+  link_to_default_domain          = true
+  cdn_frontdoor_custom_domain_ids = each.value.custom_domain != "" ? [azurerm_cdn_frontdoor_custom_domain.this[each.key].id] : []
+}
+
+# --- Cache-Control for the SPA static assets ---------------------------------
+# The SPA is served from Blob $web, which ships NO Cache-Control -> browsers
+# re-download the whole bundle (~3 MB) every visit (Lighthouse: "efficient cache
+# lifetimes"). These rules stamp the header at the edge. Vite emits content-hashed
+# asset filenames, so /assets/* is safe to cache immutably; index.html must
+# revalidate so a new deploy is picked up at once. One shared rule set (rules match
+# on path only) attached to every app's SPA route above.
+resource "azurerm_cdn_frontdoor_rule_set" "spa_cache" {
+  name                     = "spacache"
+  cdn_frontdoor_profile_id = azurerm_cdn_frontdoor_profile.this.id
+}
+
+resource "azurerm_cdn_frontdoor_rule" "assets_immutable" {
+  name                      = "assetsImmutable"
+  cdn_frontdoor_rule_set_id = azurerm_cdn_frontdoor_rule_set.spa_cache.id
+  order                     = 1
+  behavior_on_match         = "Continue"
+
+  conditions {
+    url_path_condition {
+      operator     = "BeginsWith"
+      match_values = ["assets/"]
+    }
+  }
+
+  actions {
+    response_header_action {
+      header_action = "Overwrite"
+      header_name   = "Cache-Control"
+      value         = "public, max-age=31536000, immutable"
+    }
+  }
+}
+
+resource "azurerm_cdn_frontdoor_rule" "html_no_cache" {
+  name                      = "htmlNoCache"
+  cdn_frontdoor_rule_set_id = azurerm_cdn_frontdoor_rule_set.spa_cache.id
+  order                     = 2
+  behavior_on_match         = "Continue"
+
+  conditions {
+    url_path_condition {
+      operator     = "EndsWith"
+      match_values = [".html", "/"]
+    }
+  }
+
+  actions {
+    response_header_action {
+      header_action = "Overwrite"
+      header_name   = "Cache-Control"
+      value         = "no-cache"
+    }
+  }
 }
 
 # --- WAF: one shared custom rule, to prove 'WAF in the path' -----------------
