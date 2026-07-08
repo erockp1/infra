@@ -1,116 +1,70 @@
 # Galaxy DNS cutover runbook — subdomain-per-app scheme
 
-We serve each app at the **root of its own subdomain** (`galaxy.<app>.altopenergy.com`),
-NOT under a shared-hostname path prefix. This keeps every app serving at `/` — **no
-app-code base-path changes**. Each app has its own Front Door endpoint + its own custom
-domain; DNS is one CNAME + one TXT per app.
+We serve each app at the **root of its own subdomain** under a shared `galaxy` node:
+**`<app>.galaxy.altopenergy.com`** (app label leftmost). No shared-hostname path prefix, so
+every app serves at `/` — **no app-code base-path changes**. Each app has its own Front Door
+endpoint + its own custom domain; DNS is one CNAME + one TXT per app.
 
-- **QuickSignals → `https://galaxy.quicksignals.altopenergy.com`**  (records ready — below)
-- **BalDay → `https://galaxy.balday.altopenergy.com`**  (records minted when BalDay deploys)
+- **QuickSignals → `https://qs.galaxy.altopenergy.com`**
+- **BalDay → `https://balday.galaxy.altopenergy.com`**
 
-> ⚠️ **Supersedes the earlier single hub domain `galaxy.altopenergy.com`.** That custom
-> domain has been deleted from Front Door. If the teammate already added the old
-> `_dnsauth.galaxy` TXT and `galaxy` CNAME, **remove them** — they now point at a domain
-> Front Door no longer serves.
+> ⚠️ **Scheme history (2026-07-08).** Ordering changed `galaxy.<app>` → `<app>.galaxy`, and
+> `quicksignals` shortened to `qs`. Earlier hosts (`galaxy.altopenergy.com`,
+> `galaxy.quicksignals.altopenergy.com`, `galaxy.balday.altopenergy.com`) are all DELETED from
+> Front Door. If any of their DNS records (`_dnsauth.galaxy*`, `galaxy`, `galaxy.quicksignals`,
+> `galaxy.balday`) were ever added at GoDaddy, **remove them** — retired.
 
-## ✅ Tasks yet to be done (outstanding as of 2026-07-08)
-The Front Door custom domain + route association are DONE (see "Already done" below); the
-default `*.azurefd.net` endpoint keeps serving QuickSignals meanwhile. What's left:
+## Current status
+- **QuickSignals** — LIVE via `ep-altop-quicksignals-aqfbfxfrc4aedrgv.z02.azurefd.net` (Entra
+  login on that host today). `qs.galaxy` custom domain created, **Pending** DNS.
+- **BalDay** — LIVE via `ep-altop-baldaydashboard-faa7g3egakcnetb6.z02.azurefd.net` (container app
+  Running/Healthy; Entra login tested on that host with an INTERIM redirect URI). `balday.galaxy`
+  custom domain created, **Pending** DNS.
 
-- [ ] **Teammate: add the 2 GoDaddy records** for `galaxy.quicksignals` (table below), and
-      **delete the old** `_dnsauth.galaxy` TXT + `galaxy` CNAME if they were ever added.
-- [ ] **Confirm domain validation** flips Pending → Approved, then wait for managed-cert
-      issuance (steps 1–2 below).
-- [ ] **Owner/`az`: register the new Entra redirect URI** on app reg `2f706d24-…`
-      (`https://galaxy.quicksignals.altopenergy.com/login/entra/callback/`) — the deploy SP
-      cannot edit app regs.
-- [ ] **Login cutover:** set `quicksignals_entra_redirect_uri` to the galaxy host in
-      `corporate/corp.tfvars` + `run-apply.sh apply` (step 4 below).
-- [ ] **Verify end-to-end** on the galaxy host (step 5 below).
-### BalDay (deployed 2026-07-08 — LIVE behind Front Door; login pending DNS + redirect URI)
-BalDay's container app is Running/Healthy at `ep-altop-baldaydashboard-faa7g3egakcnetb6.z02.azurefd.net`
-(SPA 200, /healthz 200, /login/entra/start/ 302 → Microsoft; FDID origin-lock armed). Outstanding:
-- [ ] **Teammate: add the 2 GoDaddy records** for `galaxy.balday` (BalDay table below).
-- [ ] **Owner/`az`: register BalDay's redirect URI** on app reg `2f706d24-…` (append, keep existing):
-      `https://galaxy.balday.altopenergy.com/login/entra/callback/`
-      (optionally also the interim `…ep-altop-baldaydashboard-faa7g3egakcnetb6.z02.azurefd.net/login/entra/callback/`).
-      The deploy SP cannot edit app regs; `az ad app update --web-redirect-uris` replaces the list, so
-      include ALL current URIs when appending (or use the Portal → Authentication, which is additive).
-- [ ] **Confirm `galaxy.balday` validation** Pending → Approved + managed cert (same flow as QS steps 1–2).
-- [ ] Then browse `https://galaxy.balday.altopenergy.com/` → Microsoft sign-in → dashboard. No further apply.
+## The DNS records (admin → GoDaddy, zone `altopenergy.com`)
+Host part only in the Name field; no quotes on the TXT values. TTL 1 Hour.
 
-## QuickSignals — the two DNS records (teammate → GoDaddy, zone `altopenergy.com`)
-Enter only the **host part** in the Name field (GoDaddy appends `.altopenergy.com`); no quotes on the TXT value.
+**QuickSignals — `qs.galaxy.altopenergy.com`**
+| Type | Name / Host | Value |
+|---|---|---|
+| TXT | `_dnsauth.qs.galaxy` | `_ittgzdgpxxlty1dc3ebntg3knu3no91` |
+| CNAME | `qs.galaxy` | `ep-altop-quicksignals-aqfbfxfrc4aedrgv.z02.azurefd.net` |
 
-| Type | Name / Host | Value | TTL |
-|---|---|---|---|
-| TXT | `_dnsauth.galaxy.quicksignals` | `_i6bdfkxhf5pr5ptappjahoatygjg6mx` | 1 Hour |
-| CNAME | `galaxy.quicksignals` | `ep-altop-quicksignals-aqfbfxfrc4aedrgv.z02.azurefd.net` | 1 Hour |
+**BalDay — `balday.galaxy.altopenergy.com`**
+| Type | Name / Host | Value |
+|---|---|---|
+| TXT | `_dnsauth.balday.galaxy` | `_hbhrzio76l995my6k94d9c8bvqhle5u` |
+| CNAME | `balday.galaxy` | `ep-altop-baldaydashboard-faa7g3egakcnetb6.z02.azurefd.net` |
 
-⏳ **The TXT token expires ~2026-07-15.** If it lapses before the record is added, regenerate
+⏳ **Both TXT tokens expire ~2026-07-15.** If one lapses, regenerate
 (`az afd custom-domain regenerate-validation-token -g rg-altop-app --profile-name afd-altop
---custom-domain-name cd-altop-quicksignals` / re-apply) and use the new value.
+--custom-domain-name cd-altop-<quicksignals|baldaydashboard>` / re-apply) and use the new value.
 
-## BalDay — the two DNS records (teammate → GoDaddy, zone `altopenergy.com`)
-Host part only in the Name field; no quotes on the TXT value.
-
-| Type | Name / Host | Value | TTL |
-|---|---|---|---|
-| TXT | `_dnsauth.galaxy.balday` | `_v5j0wzoekm90resawe3t3jpj3bkrv5z` | 1 Hour |
-| CNAME | `galaxy.balday` | `ep-altop-baldaydashboard-faa7g3egakcnetb6.z02.azurefd.net` | 1 Hour |
-
-⏳ **BalDay's TXT token also expires ~2026-07-15** (regenerate via `… --custom-domain-name cd-altop-baldaydashboard` if it lapses).
-
-## Already done (Azure side)
-- [x] Front Door custom domain `cd-altop-quicksignals` = `galaxy.quicksignals.altopenergy.com`
-      (ManagedCertificate), state **Pending** — awaiting the TXT above.
-- [x] **Route association applied** — the new domain is on both the SPA `/*` and the API
-      routes (verified: both routes list `cd-altop-quicksignals`). `link_to_default_domain`
-      stays true, so `ep-…azurefd.net` keeps serving throughout.
-- [ ] **Entra redirect URI** for the new host is **NOT yet registered** (needs Owner/`az` —
-      the deploy SP can't edit app regs). Register
-      `https://galaxy.quicksignals.altopenergy.com/login/entra/callback/` on app reg
-      `2f706d24-bdb4-44e2-83f7-924f88786c68` before the login cutover (step 4).
-
-## Steps once the GoDaddy records are in
-
-1. **Confirm DNS propagated** (a few min–1 hr):
+## Once the records are in (per app)
+1. **Confirm DNS + validation** Pending → Approved, then managed-cert issuance (~15 min–few hrs):
    ```
-   nslookup -type=TXT _dnsauth.galaxy.quicksignals.altopenergy.com
-   nslookup -type=CNAME galaxy.quicksignals.altopenergy.com
-   ```
-   (or via DoH: `curl -s "https://cloudflare-dns.com/dns-query?name=_dnsauth.galaxy.quicksignals.altopenergy.com&type=TXT" -H "accept: application/dns-json"`)
-
-2. **Confirm Azure validated the domain** (flips Pending → Approved):
-   ```
+   nslookup -type=TXT _dnsauth.qs.galaxy.altopenergy.com
    az afd custom-domain show -g rg-altop-app --profile-name afd-altop \
-     --custom-domain-name cd-altop-quicksignals \
-     --query "{state:domainValidationState, cert:deploymentStatus}" -o json
+     --custom-domain-name cd-altop-quicksignals --query "{state:domainValidationState, cert:deploymentStatus}" -o json
    ```
-   Managed cert issuance can take ~15 min to a few hours after validation. (Multi-label
-   subdomains validate via the same `_dnsauth` TXT flow as a single-label one.)
-
-3. **Route association is already applied** — no action. Verify if desired:
-   `az afd route show … --query "customDomains"` lists `cd-altop-quicksignals`.
-
-4. **Login cutover** — point Entra at the galaxy host so sign-in stays same-origin as the SPA
-   (the auth cookie must land on the same origin). Register the redirect URI (see above),
-   then in `corporate/corp.tfvars` set
-   `quicksignals_entra_redirect_uri = "https://galaxy.quicksignals.altopenergy.com/login/entra/callback/"`
-   and `bash corporate/run-apply.sh apply` (rolls the container env). After this, login started
-   from the raw `*.azurefd.net` host bounces to galaxy — expected; galaxy becomes canonical.
-
-5. **Verify end-to-end:**
-   ```
-   curl -s -o /dev/null -w "%{http_code}\n" https://galaxy.quicksignals.altopenergy.com/healthz  # 200
-   curl -s -o /dev/null -w "%{http_code}\n" https://galaxy.quicksignals.altopenergy.com/          # 200 (SPA)
-   ```
-   Then in a browser: `https://galaxy.quicksignals.altopenergy.com/` → Microsoft sign-in → dashboard.
+   (Route association is already applied by the module — no separate step.)
+2. **Owner/`az`: register the galaxy redirect URI** on app reg `2f706d24-…` (APPEND — keep all
+   existing; `az ad app update --web-redirect-uris` replaces the whole list, so include them all,
+   or use the Portal → Authentication which is additive):
+   `https://qs.galaxy.altopenergy.com/login/entra/callback/` and
+   `https://balday.galaxy.altopenergy.com/login/entra/callback/`.
+3. **Flip the redirect env to the galaxy host** in `corporate/corp.tfvars` +
+   `bash corporate/run-apply.sh apply`:
+   - `quicksignals_entra_redirect_uri  = "https://qs.galaxy.altopenergy.com/login/entra/callback/"`
+   - `baldaydashboard_entra_redirect_uri = "https://balday.galaxy.altopenergy.com/login/entra/callback/"`
+     (BalDay currently holds an INTERIM value pointing at its `…azurefd.net` endpoint.)
+4. **Verify:** browse `https://<app>.galaxy.altopenergy.com/` → Microsoft sign-in → dashboard.
+   `curl -s -o /dev/null -w "%{http_code}" https://<app>.galaxy.altopenergy.com/healthz` → 200.
 
 ## Notes
-- The default `*.azurefd.net` endpoint keeps working throughout (routes keep `link_to_default_domain`).
-- **BalDay** gets `galaxy.balday.altopenergy.com` when it deploys — its Front Door endpoint
-  hostname and TXT token don't exist until then, so its two records are minted as part of the
-  BalDay port (same shape as above).
-- Optional hardening later: add the galaxy domains to the Front Door WAF security policy; arm
-  the FDID origin-lock.
+- The default `*.azurefd.net` endpoints keep serving throughout (routes keep `link_to_default_domain`).
+- Changing a custom domain's host is a REPLACE and AFD won't delete an associated domain — the
+  route must be disassociated first (`az rest` PATCH the routes' `customDomains` to `[]`, then apply
+  deletes+recreates). See [[cloud-app-deploy-playbook]].
+- Optional hardening later: add the galaxy domains to the Front Door WAF security policy; the FDID
+  origin-lock is already armed on both apps.
