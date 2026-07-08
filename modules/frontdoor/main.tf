@@ -145,6 +145,31 @@ resource "azurerm_cdn_frontdoor_route" "spa" {
   # same route also serves it. Additive — the default domain is untouched.
   link_to_default_domain          = true
   cdn_frontdoor_custom_domain_ids = each.value.custom_domain != "" ? [azurerm_cdn_frontdoor_custom_domain.this[each.key].id] : []
+
+  # Edge compression. The SPA assets ship from Blob uncompressed (the ~1.85 MB
+  # ag-grid chunk was crossing the wire raw -> Lighthouse "enormous network
+  # payload"). Front Door gzip/brotli-compresses these content types on the fly,
+  # roughly a 4x reduction on the JS/CSS. In AFD Standard compression lives inside
+  # the route cache config, so enabling it also turns on edge caching for /* —
+  # complementary to the spa_cache rules (hashed assets cache hard; index.html
+  # keeps its no-cache header, which Front Door honors so deploys stay fresh).
+  cache {
+    compression_enabled           = true
+    query_string_caching_behavior = "IgnoreQueryString"
+    content_types_to_compress = [
+      "application/javascript",
+      "application/x-javascript",
+      "text/javascript",
+      "application/json",
+      "text/css",
+      "text/html",
+      "image/svg+xml",
+      "application/xml",
+      "text/plain",
+      "font/ttf",
+      "font/otf",
+    ]
+  }
 }
 
 # --- Cache-Control for the SPA static assets ---------------------------------
