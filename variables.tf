@@ -532,6 +532,30 @@ variable "deploy_frontdoor" {
   default     = false
 }
 
+variable "deploy_alerts" {
+  type        = bool
+  description = "Create the Azure Monitor action group + QuickSignals metric alerts (restart / crash-loop / down). Default false = zero-churn."
+  default     = false
+}
+
+variable "alert_emails" {
+  type        = list(string)
+  description = "Email addresses that receive the container alerts."
+  default     = []
+}
+
+variable "alert_sms_country_code" {
+  type        = string
+  description = "SMS country code for the alert receiver (e.g. 1 for US). Empty = no SMS."
+  default     = ""
+}
+
+variable "alert_sms_phone" {
+  type        = string
+  description = "SMS phone number (digits only, no country code) for the alert receiver. Empty = no SMS."
+  default     = ""
+}
+
 variable "quicksignals_front_door_id" {
   type        = string
   description = "Front Door resource_guid -> the app's FRONT_DOOR_ID (origin lock). Two-phase: empty on the FD-creating apply, then set to module.frontdoor's front_door_id output and re-apply."

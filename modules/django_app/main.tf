@@ -177,6 +177,18 @@ resource "azurerm_container_app" "app" {
     min_replicas = var.min_replicas
     max_replicas = var.max_replicas
 
+    # Explicit HTTP scale rule so WE own the trigger. ACA's IMPLICIT default (when
+    # rules is null) is 10 concurrent requests — which a single dashboard page-load
+    # (several parallel API calls) trips, making the scaler flap min<->min+1 on
+    # trivial traffic (observed 2026-07-07: ~12 scale up/down cycles/hour on an idle
+    # app, each scale-down killing a replica). A high threshold means it only scales
+    # under GENUINE concurrent load, so at normal volume it sits flat at min_replicas
+    # with zero flapping, while still bursting toward max_replicas if real load hits.
+    http_scale_rule {
+      name                = "http-concurrency"
+      concurrent_requests = tostring(var.http_concurrent_requests)
+    }
+
     container {
       name   = var.app_name
       image  = local.image_ref
@@ -224,21 +236,28 @@ resource "azurerm_container_app" "app" {
         }
       }
 
+      # Liveness is deliberately TOLERANT: its only job is to catch a truly hung
+      # process, not to kill a container that is merely busy. Killing a busy-but-alive
+      # replica under load drops in-flight requests and, with the replacement hitting
+      # the same load, causes a restart storm (observed 2026-07-07). ~3 min of solid
+      # unresponsiveness (6 x 30s) before a kill.
       liveness_probe {
         transport               = "HTTP"
         port                    = 8000
         path                    = "/healthz"
         initial_delay           = 10
         interval_seconds        = 30
-        timeout                 = 5
-        failure_count_threshold = 3
+        timeout                 = 15
+        failure_count_threshold = 6
       }
+      # Readiness may pull a saturated replica from rotation (non-destructive); give it
+      # a little slack so a brief spike doesn't flap it in and out.
       readiness_probe {
         transport               = "HTTP"
         port                    = 8000
         path                    = "/healthz"
         interval_seconds        = 10
-        timeout                 = 5
+        timeout                 = 10
         failure_count_threshold = 3
         success_count_threshold = 1
       }

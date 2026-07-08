@@ -239,8 +239,10 @@ module "quicksignals" {
   ldap_bind_password  = var.bind_account_password
   entra_client_secret = var.quicksignals_entra_client_secret
 
-  # Warm replica for an interactive dashboard; set 0 to scale-to-zero for the rig budget.
-  min_replicas = 1
+  # Two warm replicas: redundancy so a restart/roll/node-loss is masked, and load
+  # spreads instead of saturating a single replica (which triggered health-probe
+  # kills + a restart storm on 2026-07-07). Set 0 to scale-to-zero for the rig budget.
+  min_replicas = 2
 
   depends_on = [module.app]
 }
@@ -320,6 +322,27 @@ module "baldaydashboard" {
   min_replicas = 1
 
   depends_on = [module.app]
+}
+
+# Chunk 8b — Alerts. Action group (email + SMS) + Container App metric alerts
+# (replica restart / crash-loop / no-live-replicas) for QuickSignals. Additive and
+# gated by deploy_alerts (default false => zero-churn); requires the QuickSignals
+# container app to exist (image pushed) for a valid alert scope.
+module "alerts" {
+  source = "./modules/alerts"
+  count  = (var.deploy_alerts && var.deploy_quicksignals && var.quicksignals_image_pushed) ? 1 : 0
+
+  name_prefix         = var.name_prefix
+  tags                = local.tags
+  resource_group_name = module.app[0].rg_app_name
+  app_label           = "quicksignals"
+  container_app_id    = module.quicksignals[0].app_id
+
+  emails           = var.alert_emails
+  sms_country_code = var.alert_sms_country_code
+  sms_phone        = var.alert_sms_phone
+
+  depends_on = [module.quicksignals]
 }
 
 # Chunk 9 — Entra External ID (CIAM) external tenant. A standalone, gated

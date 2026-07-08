@@ -135,3 +135,9 @@ variable "max_replicas" {
   description = "Upper bound for HTTP-driven scale-out."
   default     = 3
 }
+
+variable "http_concurrent_requests" {
+  type        = number
+  description = "Concurrent in-flight requests PER REPLICA that triggers scale-up. ACA's implicit default is 10 (too low — normal page loads flap the scaler). Set high so it only scales under genuine load. Set >= a plausible peak concurrency to effectively disable autoscaling."
+  default     = 100
+}

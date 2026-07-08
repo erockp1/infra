@@ -22,6 +22,11 @@ output "app_fqdn" {
   value       = local.app_fqdn
 }
 
+output "app_id" {
+  description = "Container App resource ID (null until image_pushed) — the scope for metric alerts."
+  value       = var.image_pushed ? azurerm_container_app.app[0].id : null
+}
+
 output "spa_web_host" {
   description = "Static-website host of the SPA storage ($web) — Front Door's default (/*) origin host."
   value       = azurerm_storage_account.spa.primary_web_host

@@ -38,7 +38,9 @@ Microsoft.App/managedEnvironments/*,\
 Microsoft.App/containerApps/*,\
 Microsoft.Storage/storageAccounts/*,\
 Microsoft.Cdn/profiles/*,\
-Microsoft.Network/frontdoorWebApplicationFirewallPolicies/*"
+Microsoft.Network/frontdoorWebApplicationFirewallPolicies/*,\
+Microsoft.Insights/actionGroups/*,\
+Microsoft.Insights/metricAlerts/*"
 
 # --- The subscription singletons role (register RPs + budget). Tests SP self-registration.
 SINGLETON_ACTIONS="*/register/action,\
