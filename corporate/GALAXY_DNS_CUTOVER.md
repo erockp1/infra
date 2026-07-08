@@ -27,9 +27,17 @@ default `*.azurefd.net` endpoint keeps serving QuickSignals meanwhile. What's le
 - [ ] **Login cutover:** set `quicksignals_entra_redirect_uri` to the galaxy host in
       `corporate/corp.tfvars` + `run-apply.sh apply` (step 4 below).
 - [ ] **Verify end-to-end** on the galaxy host (step 5 below).
-- [ ] **Later / not blocking:** `galaxy.balday.altopenergy.com` mints automatically when
-      `deploy_baldaydashboard` flips true (`baldaydashboard_custom_domain` is already wired in
-      corp.tfvars + the apps map) — its 2 records get generated as part of the BalDay port.
+### BalDay (deployed 2026-07-08 — LIVE behind Front Door; login pending DNS + redirect URI)
+BalDay's container app is Running/Healthy at `ep-altop-baldaydashboard-faa7g3egakcnetb6.z02.azurefd.net`
+(SPA 200, /healthz 200, /login/entra/start/ 302 → Microsoft; FDID origin-lock armed). Outstanding:
+- [ ] **Teammate: add the 2 GoDaddy records** for `galaxy.balday` (BalDay table below).
+- [ ] **Owner/`az`: register BalDay's redirect URI** on app reg `2f706d24-…` (append, keep existing):
+      `https://galaxy.balday.altopenergy.com/login/entra/callback/`
+      (optionally also the interim `…ep-altop-baldaydashboard-faa7g3egakcnetb6.z02.azurefd.net/login/entra/callback/`).
+      The deploy SP cannot edit app regs; `az ad app update --web-redirect-uris` replaces the list, so
+      include ALL current URIs when appending (or use the Portal → Authentication, which is additive).
+- [ ] **Confirm `galaxy.balday` validation** Pending → Approved + managed cert (same flow as QS steps 1–2).
+- [ ] Then browse `https://galaxy.balday.altopenergy.com/` → Microsoft sign-in → dashboard. No further apply.
 
 ## QuickSignals — the two DNS records (teammate → GoDaddy, zone `altopenergy.com`)
 Enter only the **host part** in the Name field (GoDaddy appends `.altopenergy.com`); no quotes on the TXT value.
@@ -42,6 +50,16 @@ Enter only the **host part** in the Name field (GoDaddy appends `.altopenergy.co
 ⏳ **The TXT token expires ~2026-07-15.** If it lapses before the record is added, regenerate
 (`az afd custom-domain regenerate-validation-token -g rg-altop-app --profile-name afd-altop
 --custom-domain-name cd-altop-quicksignals` / re-apply) and use the new value.
+
+## BalDay — the two DNS records (teammate → GoDaddy, zone `altopenergy.com`)
+Host part only in the Name field; no quotes on the TXT value.
+
+| Type | Name / Host | Value | TTL |
+|---|---|---|---|
+| TXT | `_dnsauth.galaxy.balday` | `_v5j0wzoekm90resawe3t3jpj3bkrv5z` | 1 Hour |
+| CNAME | `galaxy.balday` | `ep-altop-baldaydashboard-faa7g3egakcnetb6.z02.azurefd.net` | 1 Hour |
+
+⏳ **BalDay's TXT token also expires ~2026-07-15** (regenerate via `… --custom-domain-name cd-altop-baldaydashboard` if it lapses).
 
 ## Already done (Azure side)
 - [x] Front Door custom domain `cd-altop-quicksignals` = `galaxy.quicksignals.altopenergy.com`
