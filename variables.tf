@@ -606,6 +606,12 @@ variable "baldaydashboard_front_door_id" {
   default     = ""
 }
 
+variable "baldaydashboard_custom_domain" {
+  type        = string
+  description = "Custom domain fronting BalDayDashboard via Front Door under the subdomain-per-app scheme (e.g. galaxy.balday.altopenergy.com). Only takes effect when deploy_baldaydashboard=true; then it mints a _dnsauth TXT token (frontdoor output custom_domains) + associates the domain to BalDay's routes. Empty = default *.azurefd.net endpoint only."
+  default     = ""
+}
+
 # --- Entra External ID / CIAM prototype (Chunk 9) --------------------------
 # A standalone, gated proof of a second identity source (Cognito-equivalent user
 # pool) for non-AD users. Module creates ONLY the external tenant; the in-tenant

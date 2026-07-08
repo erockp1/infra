@@ -159,15 +159,37 @@ resource "azurerm_cdn_frontdoor_rule_set" "spa_cache" {
   cdn_frontdoor_profile_id = azurerm_cdn_frontdoor_profile.this.id
 }
 
-resource "azurerm_cdn_frontdoor_rule" "assets_immutable" {
-  name                      = "assetsImmutable"
+# Order matters. Rule 1 has NO conditions -> it matches EVERY request and sets
+# no-cache (the safe default for index.html and anything unhashed). Rule 2 then
+# matches only the hashed asset paths and OVERWRITES to immutable, and stops rule
+# processing so nothing can revert it. "Contains assets/" is deliberately used over
+# BeginsWith/EndsWith: Front Door's UrlPath leading-slash semantics made the earlier
+# BeginsWith/EndsWith pair mismatch (everything fell through to no-cache); Contains
+# is unambiguous with or without the leading slash.
+resource "azurerm_cdn_frontdoor_rule" "html_no_cache" {
+  name                      = "htmlNoCache"
   cdn_frontdoor_rule_set_id = azurerm_cdn_frontdoor_rule_set.spa_cache.id
   order                     = 1
   behavior_on_match         = "Continue"
 
+  actions {
+    response_header_action {
+      header_action = "Overwrite"
+      header_name   = "Cache-Control"
+      value         = "no-cache"
+    }
+  }
+}
+
+resource "azurerm_cdn_frontdoor_rule" "assets_immutable" {
+  name                      = "assetsImmutable"
+  cdn_frontdoor_rule_set_id = azurerm_cdn_frontdoor_rule_set.spa_cache.id
+  order                     = 2
+  behavior_on_match         = "Stop"
+
   conditions {
     url_path_condition {
-      operator     = "BeginsWith"
+      operator     = "Contains"
       match_values = ["assets/"]
     }
   }
@@ -177,28 +199,6 @@ resource "azurerm_cdn_frontdoor_rule" "assets_immutable" {
       header_action = "Overwrite"
       header_name   = "Cache-Control"
       value         = "public, max-age=31536000, immutable"
-    }
-  }
-}
-
-resource "azurerm_cdn_frontdoor_rule" "html_no_cache" {
-  name                      = "htmlNoCache"
-  cdn_frontdoor_rule_set_id = azurerm_cdn_frontdoor_rule_set.spa_cache.id
-  order                     = 2
-  behavior_on_match         = "Continue"
-
-  conditions {
-    url_path_condition {
-      operator     = "EndsWith"
-      match_values = [".html", "/"]
-    }
-  }
-
-  actions {
-    response_header_action {
-      header_action = "Overwrite"
-      header_name   = "Cache-Control"
-      value         = "no-cache"
     }
   }
 }
