@@ -212,6 +212,14 @@ resource "azurerm_cdn_frontdoor_rule" "html_no_cache" {
       header_name   = "Cache-Control"
       value         = "no-cache"
     }
+    # Enabling route-level compression also turns ON edge caching for /*, and a no-cache
+    # RESPONSE header does NOT stop Front Door from caching index.html (it cached a stale
+    # build over fresh deploys — cost a long debugging session). Explicitly DISABLE edge
+    # caching here (matches every request; rule 2 re-enables it for the hashed assets),
+    # so a new SPA upload is served immediately with no purge.
+    route_configuration_override_action {
+      cache_behavior = "Disabled"
+    }
   }
 }
 
@@ -233,6 +241,15 @@ resource "azurerm_cdn_frontdoor_rule" "assets_immutable" {
       header_action = "Overwrite"
       header_name   = "Cache-Control"
       value         = "public, max-age=31536000, immutable"
+    }
+    # Re-enable edge caching + compression for the content-hashed assets (rule 1 disabled
+    # caching for everything). These filenames change on every build, so caching hard is
+    # safe and never serves stale content.
+    route_configuration_override_action {
+      cache_behavior                = "OverrideAlways"
+      cache_duration                = "365.00:00:00"
+      compression_enabled           = true
+      query_string_caching_behavior = "IgnoreQueryString"
     }
   }
 }
