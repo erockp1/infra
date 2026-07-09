@@ -686,6 +686,88 @@ variable "baldaydashboard_entra_client_secret" {
   default     = null
 }
 
+# --- Galaxy portal (CommonComponents/Login) app — requires deploy_app=true -----
+# The dashboard/launcher hub; serves at galaxy.altopenergy.com and links to <app>.galaxy.
+variable "deploy_galaxy" {
+  type        = bool
+  description = "Gate the Galaxy portal container app + its own identity. Needs deploy_app=true."
+  default     = false
+}
+
+variable "galaxy_image_pushed" {
+  type        = bool
+  description = "Two-phase gate: false builds the substrate (SPA storage + identity) with no container app; true after the image is in ACR."
+  default     = false
+}
+
+variable "galaxy_image_tag" {
+  type        = string
+  description = "Tag of the galaxy image in ACR (first apply only; CI owns it after via ignore_changes)."
+  default     = "1"
+}
+
+variable "galaxy_django_secret_key" {
+  type        = string
+  description = "DJANGO_SECRET_KEY for the Galaxy portal (TEST-ONLY inline secret; git-ignored tfvars only)."
+  sensitive   = true
+  default     = null
+}
+
+variable "galaxy_stub_permissions" {
+  type        = bool
+  description = "RIG-ONLY: AUTH_STUB_PERMISSIONS=true. MUST stay false for corporate (real AltopPermissions)."
+  default     = false
+}
+
+variable "galaxy_front_door_id" {
+  type        = string
+  description = "Front Door resource_guid -> the portal's FRONT_DOOR_ID (origin lock). Two-phase, like quicksignals_front_door_id."
+  default     = ""
+}
+
+variable "galaxy_custom_domain" {
+  type        = string
+  description = "Custom domain fronting the Galaxy portal via Front Door (galaxy.altopenergy.com — the hub root). Only takes effect when deploy_galaxy=true; then it mints a _dnsauth TXT token + associates the domain to the portal's routes."
+  default     = ""
+}
+
+variable "galaxy_entra_enabled" {
+  type        = bool
+  description = "Turn on the cloud Entra login path for the Galaxy portal (sets ENTRA_ENABLED=true)."
+  default     = false
+}
+
+variable "galaxy_entra_authority" {
+  type        = string
+  description = "Entra authority for the Galaxy portal (workforce) — same value as quicksignals_entra_authority when the app reg is shared."
+  default     = ""
+}
+
+variable "galaxy_entra_client_id" {
+  type        = string
+  description = "Entra app-registration client id for the Galaxy portal — same as quicksignals_entra_client_id when reusing the QuickSignals app reg."
+  default     = ""
+}
+
+variable "galaxy_entra_redirect_uri" {
+  type        = string
+  description = "OIDC callback URL registered on the app reg: https://<galaxy-host>/login/entra/callback/. Two-phase (fill once Front Door is up)."
+  default     = ""
+}
+
+variable "galaxy_entra_scopes" {
+  type        = string
+  description = "Extra OIDC scopes (comma-separated). openid/profile/offline_access are added by MSAL automatically."
+  default     = "email"
+}
+
+variable "galaxy_entra_client_secret" {
+  type        = string
+  description = "Entra app-registration client secret for the Galaxy portal (TEST-ONLY inline secret; git-ignored tfvars only) — same as quicksignals_entra_client_secret when the app reg is shared. Null = omit."
+  sensitive   = true
+  default     = null
+}
+
 # --- Entra External ID / CIAM prototype (Chunk 9) --------------------------
 # A standalone, gated proof of a second identity source (Cognito-equivalent user
 # pool) for non-AD users. Module creates ONLY the external tenant; the in-tenant

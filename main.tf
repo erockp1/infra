@@ -281,11 +281,22 @@ module "frontdoor" {
         custom_domain      = var.baldaydashboard_custom_domain
       }
     } : {},
+    # Galaxy portal (CommonComponents/Login) — the hub at galaxy.altopenergy.com. Its
+    # whole API is under /login/*; no app-specific namespace.
+    var.deploy_galaxy ? {
+      galaxy = {
+        spa_web_host       = module.galaxy[0].spa_web_host
+        aca_fqdn           = module.galaxy[0].app_fqdn
+        api_route_patterns = ["/login/*", "/healthz", "/static/*", "/admin/*"]
+        custom_domain      = var.galaxy_custom_domain
+      }
+    } : {},
     # POC1a proxy: NO SPA (spa_web_host=""), so it owns /* on its ACA origin. Only
     # wired once the proxy image is pushed (its aca_fqdn is null until then).
     var.deploy_proxy && var.proxy_image_pushed ? {
       proxy = {
         spa_web_host       = ""
+        has_spa            = false
         aca_fqdn           = module.proxy[0].aca_fqdn
         api_route_patterns = ["/*"]
         custom_domain      = var.proxy_custom_domain
@@ -293,7 +304,7 @@ module "frontdoor" {
     } : {},
   )
 
-  depends_on = [module.quicksignals, module.baldaydashboard, module.proxy]
+  depends_on = [module.quicksignals, module.baldaydashboard, module.galaxy, module.proxy]
 }
 
 # Chunk 8 — BalDayDashboard (POC 1, Phase D). The second cloud-native app; same
@@ -348,6 +359,54 @@ module "baldaydashboard" {
   depends_on = [module.app]
 }
 
+# Chunk 8c — Galaxy portal (CommonComponents/Login). The dashboard/launcher hub at
+# galaxy.altopenergy.com; same django_app module, reusing the shared config. Gated by
+# deploy_galaxy; requires deploy_app=true. Its API is all under /login/*.
+module "galaxy" {
+  source = "./modules/django_app"
+  count  = var.deploy_galaxy ? 1 : 0
+
+  app_name  = "galaxy"
+  app_short = "gx"
+
+  name_prefix = var.name_prefix
+  location    = var.location
+  tags        = local.tags
+
+  resource_group_name          = module.app[0].rg_app_name
+  container_app_environment_id = module.app[0].environment_id
+  environment_default_domain   = module.app[0].environment_default_domain
+  acr_login_server             = module.app[0].acr_login_server
+  acr_id                       = module.app[0].acr_id
+  unique_suffix                = random_string.suffix.result
+  key_vault_id                 = module.app[0].key_vault_id
+  use_key_vault                = var.use_key_vault
+  manage_role_assignments      = var.manage_role_assignments
+
+  image_tag         = var.galaxy_image_tag
+  image_pushed      = var.galaxy_image_pushed
+  django_secret_key = var.galaxy_django_secret_key
+
+  extra_env = merge(
+    local.cloud_app_env,
+    var.galaxy_stub_permissions ? { AUTH_STUB_PERMISSIONS = "true" } : {},
+    var.galaxy_front_door_id != "" ? { FRONT_DOOR_ID = var.galaxy_front_door_id } : {},
+    var.galaxy_entra_enabled ? {
+      ENTRA_ENABLED      = "true"
+      ENTRA_AUTHORITY    = var.galaxy_entra_authority
+      ENTRA_CLIENT_ID    = var.galaxy_entra_client_id
+      ENTRA_REDIRECT_URI = var.galaxy_entra_redirect_uri
+      ENTRA_SCOPES       = var.galaxy_entra_scopes
+    } : {},
+  )
+  ldap_bind_password  = var.bind_account_password
+  entra_client_secret = var.galaxy_entra_client_secret
+
+  min_replicas = 2
+
+  depends_on = [module.app]
+}
+
 # Chunk 8b — Alerts. Action group (email + SMS) + Container App metric alerts
 # (replica restart / crash-loop / no-live-replicas) for QuickSignals. Additive and
 # gated by deploy_alerts (default false => zero-churn); requires the QuickSignals
@@ -388,6 +447,24 @@ module "alerts_baldaydashboard" {
   sms_phone        = var.alert_sms_phone
 
   depends_on = [module.baldaydashboard]
+}
+
+# Chunk 8b — Alerts for the Galaxy portal. Separate call, same alerts module.
+module "alerts_galaxy" {
+  source = "./modules/alerts"
+  count  = (var.deploy_alerts && var.deploy_galaxy && var.galaxy_image_pushed) ? 1 : 0
+
+  name_prefix         = var.name_prefix
+  tags                = local.tags
+  resource_group_name = module.app[0].rg_app_name
+  app_label           = "galaxy"
+  container_app_id    = module.galaxy[0].app_id
+
+  emails           = var.alert_emails
+  sms_country_code = var.alert_sms_country_code
+  sms_phone        = var.alert_sms_phone
+
+  depends_on = [module.galaxy]
 }
 
 # Chunk 9 — Entra External ID (CIAM) external tenant. A standalone, gated

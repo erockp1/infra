@@ -17,11 +17,13 @@ resource "azurerm_cdn_frontdoor_profile" "this" {
   tags                = var.tags
 }
 
-# Apps that actually have a SPA static-website origin. An app with spa_web_host=""
+# Apps that actually have a SPA static-website origin. An app with has_spa=false
 # (e.g. the POC1a proxy) owns /* on its ACA origin instead, so it gets NO SPA
-# origin/route. For every existing app this equals var.apps -> zero churn.
+# origin/route. Keyed on the STATIC has_spa flag (not spa_web_host) so the key set is
+# known at plan time even for a new app whose $web storage host is created this apply.
+# For every existing SPA app this equals var.apps -> zero churn.
 locals {
-  spa_apps = { for k, v in var.apps : k => v if v.spa_web_host != "" }
+  spa_apps = { for k, v in var.apps : k => v if v.has_spa }
 }
 
 # --- One endpoint per app ----------------------------------------------------

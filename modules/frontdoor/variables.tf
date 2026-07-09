@@ -19,6 +19,7 @@ variable "apps" {
     aca_fqdn           = string               # ACA ingress FQDN -> the API origin
     api_route_patterns = list(string)         # paths routed to the API origin (everything else -> SPA, if any)
     custom_domain      = optional(string, "") # e.g. galaxy.altopenergy.com; "" = default endpoint only
+    has_spa            = optional(bool, true)  # false = no SPA origin/route (e.g. the proxy). STATIC so local.spa_apps keys are known at plan time even when spa_web_host is a not-yet-created storage host (a new app).
   }))
   description = "Per-app edge config, keyed by app name. Each app gets its OWN Front Door endpoint (hostname) under the shared profile + WAF."
 }
