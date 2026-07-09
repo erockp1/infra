@@ -15,10 +15,10 @@ variable "resource_group_name" {
 
 variable "apps" {
   type = map(object({
-    spa_web_host       = string                    # static-website host ($web) -> the /* (SPA) origin
-    aca_fqdn           = string                    # ACA ingress FQDN -> the API origin
-    api_route_patterns = list(string)              # paths routed to the API origin (everything else -> SPA)
-    custom_domain      = optional(string, "")      # e.g. galaxy.altopenergy.com; "" = default endpoint only
+    spa_web_host       = optional(string, "") # static-website host ($web) -> the /* (SPA) origin; "" = no SPA (e.g. the proxy, which owns /* on its ACA origin)
+    aca_fqdn           = string               # ACA ingress FQDN -> the API origin
+    api_route_patterns = list(string)         # paths routed to the API origin (everything else -> SPA, if any)
+    custom_domain      = optional(string, "") # e.g. galaxy.altopenergy.com; "" = default endpoint only
   }))
   description = "Per-app edge config, keyed by app name. Each app gets its OWN Front Door endpoint (hostname) under the shared profile + WAF."
 }

@@ -101,6 +101,19 @@ output "baldaydashboard" {
   } : null
 }
 
+# --- Chunk 10: POC1a proxy -------------------------------------------------
+output "proxy" {
+  description = "Proxy + echo details (null until deploy_proxy; aca_fqdn null until proxy_image_pushed). Feed echo_fqdns into routes.seed.json, and identity/storage ids into the out-of-band role grants (corporate)."
+  value = var.deploy_proxy ? {
+    aca_fqdn                  = module.proxy[0].aca_fqdn
+    identity_principal_id     = module.proxy[0].proxy_identity_principal_id
+    routes_storage_account    = module.proxy[0].routes_storage_account_name
+    routes_storage_account_id = module.proxy[0].routes_storage_account_id
+    routes_blob_url           = module.proxy[0].routes_blob_url
+    echo_fqdns                = module.proxy[0].echo_fqdns
+  } : null
+}
+
 # --- Chunk 9: Entra External ID (CIAM) prototype ---------------------------
 output "entra_external_id" {
   description = "External ID (CIAM) tenant details (null until deploy_entra). Feed these into scripts/entra_setup.sh and validate/entra/.env."

@@ -17,6 +17,13 @@ resource "azurerm_cdn_frontdoor_profile" "this" {
   tags                = var.tags
 }
 
+# Apps that actually have a SPA static-website origin. An app with spa_web_host=""
+# (e.g. the POC1a proxy) owns /* on its ACA origin instead, so it gets NO SPA
+# origin/route. For every existing app this equals var.apps -> zero churn.
+locals {
+  spa_apps = { for k, v in var.apps : k => v if v.spa_web_host != "" }
+}
+
 # --- One endpoint per app ----------------------------------------------------
 resource "azurerm_cdn_frontdoor_endpoint" "this" {
   for_each                 = var.apps
@@ -44,7 +51,7 @@ resource "azurerm_cdn_frontdoor_custom_domain" "this" {
 
 # --- SPA origin group + origin (per app) ------------------------------------
 resource "azurerm_cdn_frontdoor_origin_group" "spa" {
-  for_each                 = var.apps
+  for_each                 = local.spa_apps
   name                     = "og-spa-${each.key}"
   cdn_frontdoor_profile_id = azurerm_cdn_frontdoor_profile.this.id
 
@@ -62,7 +69,7 @@ resource "azurerm_cdn_frontdoor_origin_group" "spa" {
 }
 
 resource "azurerm_cdn_frontdoor_origin" "spa" {
-  for_each                       = var.apps
+  for_each                       = local.spa_apps
   name                           = "origin-spa-${each.key}"
   cdn_frontdoor_origin_group_id  = azurerm_cdn_frontdoor_origin_group.spa[each.key].id
   enabled                        = true
@@ -128,7 +135,7 @@ resource "azurerm_cdn_frontdoor_route" "aca" {
 }
 
 resource "azurerm_cdn_frontdoor_route" "spa" {
-  for_each                      = var.apps
+  for_each                      = local.spa_apps
   name                          = "route-spa-${each.key}"
   cdn_frontdoor_endpoint_id     = azurerm_cdn_frontdoor_endpoint.this[each.key].id
   cdn_frontdoor_origin_group_id = azurerm_cdn_frontdoor_origin_group.spa[each.key].id

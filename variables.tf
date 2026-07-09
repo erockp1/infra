@@ -612,6 +612,37 @@ variable "baldaydashboard_custom_domain" {
   default     = ""
 }
 
+# --- Proxy (Chunk 10, POC1a) — requires deploy_app=true ----------------------
+variable "deploy_proxy" {
+  type        = bool
+  description = "Gate Chunk 10 (POC1a: the Caddy reverse proxy + two dummy echo backends). Needs deploy_app=true."
+  default     = false
+}
+
+variable "proxy_image_pushed" {
+  type        = bool
+  description = "Two-phase gate: create the proxy container app only after the altop-proxy image is pushed to ACR. The echo backends (public image) come up regardless."
+  default     = false
+}
+
+variable "proxy_image_tag" {
+  type        = string
+  description = "Tag of the altop-proxy image in ACR (first apply only; rolled via `az containerapp update` after, via ignore_changes)."
+  default     = "1"
+}
+
+variable "proxy_front_door_id" {
+  type        = string
+  description = "Front Door resource_guid -> the proxy's FRONT_DOOR_ID (origin lock). Two-phase, like quicksignals_front_door_id: empty on the FD-creating apply, then set to module.frontdoor's front_door_id and re-apply to arm the FDID guard route."
+  default     = ""
+}
+
+variable "proxy_custom_domain" {
+  type        = string
+  description = "Custom domain fronting the proxy via Front Door. Empty = default *.azurefd.net endpoint only. For POC1a the default endpoint is sufficient."
+  default     = ""
+}
+
 # --- BalDayDashboard cloud Entra login (mirrors quicksignals_entra_*) ----------
 # Corporate reuses the QuickSignals workforce app registration (altop-quicksignals-poc):
 # _authority / _client_id / _client_secret are the SAME values as the quicksignals_entra_*

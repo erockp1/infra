@@ -281,9 +281,19 @@ module "frontdoor" {
         custom_domain      = var.baldaydashboard_custom_domain
       }
     } : {},
+    # POC1a proxy: NO SPA (spa_web_host=""), so it owns /* on its ACA origin. Only
+    # wired once the proxy image is pushed (its aca_fqdn is null until then).
+    var.deploy_proxy && var.proxy_image_pushed ? {
+      proxy = {
+        spa_web_host       = ""
+        aca_fqdn           = module.proxy[0].aca_fqdn
+        api_route_patterns = ["/*"]
+        custom_domain      = var.proxy_custom_domain
+      }
+    } : {},
   )
 
-  depends_on = [module.quicksignals, module.baldaydashboard]
+  depends_on = [module.quicksignals, module.baldaydashboard, module.proxy]
 }
 
 # Chunk 8 — BalDayDashboard (POC 1, Phase D). The second cloud-native app; same
@@ -410,4 +420,36 @@ module "entra_external_id" {
   external_tenant_location      = var.entra_tenant_location
 
   depends_on = [azurerm_resource_provider_registration.azureactivedirectory]
+}
+
+# Chunk 10 — POC1a: the hybrid reverse proxy as its OWN app + two dummy echo
+# backends (CLOUD = default route, ONPREM = allowlist route). A stock Caddy
+# container driven ENTIRELY by a route list in a versioned blob — a deploy is
+# nothing more than editing the list (no image rebuild). Proves the "default ->
+# cloud, explicit on-prem allowlist" mechanism IN ISOLATION, before any real app
+# depends on it (Onyx is POC2). Reuses the Chunk-5 substrate; brings its own
+# identity. Gated by deploy_proxy; requires deploy_app=true. Two-phase image gate
+# (proxy_image_pushed) like the app modules; two-phase FDID (proxy_front_door_id)
+# like QuickSignals once Front Door exists.
+module "proxy" {
+  source = "./modules/proxy"
+  count  = var.deploy_proxy ? 1 : 0
+
+  name_prefix = var.name_prefix
+  location    = var.location
+  tags        = local.tags
+
+  resource_group_name          = module.app[0].rg_app_name
+  container_app_environment_id = module.app[0].environment_id
+  environment_default_domain   = module.app[0].environment_default_domain
+  acr_login_server             = module.app[0].acr_login_server
+  acr_id                       = module.app[0].acr_id
+  unique_suffix                = random_string.suffix.result
+  manage_role_assignments      = var.manage_role_assignments
+
+  image_tag     = var.proxy_image_tag
+  image_pushed  = var.proxy_image_pushed
+  front_door_id = var.proxy_front_door_id
+
+  depends_on = [module.app]
 }
