@@ -276,3 +276,22 @@ resource "azurerm_container_app" "app" {
     azurerm_key_vault_secret.entra,
   ]
 }
+
+# Alerts ride along with the app: action group (email + SMS) + Container App
+# metric alerts (replica restart / crash-loop / no-live-replicas). Gated on the
+# same image_pushed condition as the container app, so the alert scope is always
+# valid. Adding a new app therefore gets alerts automatically — no separate call.
+module "alerts" {
+  source = "../alerts"
+  count  = (var.deploy_alerts && var.image_pushed) ? 1 : 0
+
+  name_prefix         = var.name_prefix
+  tags                = var.tags
+  resource_group_name = var.resource_group_name
+  app_label           = var.app_name
+  container_app_id    = azurerm_container_app.app[0].id
+
+  emails           = var.alert_emails
+  sms_country_code = var.alert_sms_country_code
+  sms_phone        = var.alert_sms_phone
+}

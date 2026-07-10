@@ -141,3 +141,33 @@ variable "http_concurrent_requests" {
   description = "Concurrent in-flight requests PER REPLICA that triggers scale-up. ACA's implicit default is 10 (too low — normal page loads flap the scaler). Set high so it only scales under genuine load. Set >= a plausible peak concurrency to effectively disable autoscaling."
   default     = 100
 }
+
+# --- Alerts (nested) ---------------------------------------------------------
+# Every django_app provisions its own action group + metric alerts (restart /
+# crash-loop / no-live-replicas) so alerting rides along with the app instead of
+# being a separate, forgettable module call. Gated on deploy_alerts AND
+# image_pushed (the container app must exist for a valid alert scope). Receivers
+# are shared across apps — the root passes the same values into every app.
+variable "deploy_alerts" {
+  type        = bool
+  description = "Provision this app's action group + metric alerts. Off by default = zero-churn until receivers are wired."
+  default     = false
+}
+
+variable "alert_emails" {
+  type        = list(string)
+  description = "Email receivers for this app's action group."
+  default     = []
+}
+
+variable "alert_sms_country_code" {
+  type        = string
+  description = "SMS receiver country code (e.g. \"1\"). Empty disables the SMS receiver."
+  default     = ""
+}
+
+variable "alert_sms_phone" {
+  type        = string
+  description = "SMS receiver phone number. Empty disables the SMS receiver."
+  default     = ""
+}

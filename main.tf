@@ -244,6 +244,12 @@ module "quicksignals" {
   # kills + a restart storm on 2026-07-07). Set 0 to scale-to-zero for the rig budget.
   min_replicas = 2
 
+  # Alerts ride along (nested in the app module) — same receivers across all apps.
+  deploy_alerts          = var.deploy_alerts
+  alert_emails           = var.alert_emails
+  alert_sms_country_code = var.alert_sms_country_code
+  alert_sms_phone        = var.alert_sms_phone
+
   depends_on = [module.app]
 }
 
@@ -356,6 +362,12 @@ module "baldaydashboard" {
   # 2026-07-07 autoscaler-flap incident note on the quicksignals module call).
   min_replicas = 2
 
+  # Alerts ride along (nested in the app module) — same receivers across all apps.
+  deploy_alerts          = var.deploy_alerts
+  alert_emails           = var.alert_emails
+  alert_sms_country_code = var.alert_sms_country_code
+  alert_sms_phone        = var.alert_sms_phone
+
   depends_on = [module.app]
 }
 
@@ -404,67 +416,36 @@ module "galaxy" {
 
   min_replicas = 2
 
+  # Alerts ride along (nested in the app module) — same receivers across all apps.
+  deploy_alerts          = var.deploy_alerts
+  alert_emails           = var.alert_emails
+  alert_sms_country_code = var.alert_sms_country_code
+  alert_sms_phone        = var.alert_sms_phone
+
   depends_on = [module.app]
 }
 
-# Chunk 8b — Alerts. Action group (email + SMS) + Container App metric alerts
-# (replica restart / crash-loop / no-live-replicas) for QuickSignals. Additive and
-# gated by deploy_alerts (default false => zero-churn); requires the QuickSignals
-# container app to exist (image pushed) for a valid alert scope.
-module "alerts" {
-  source = "./modules/alerts"
-  count  = (var.deploy_alerts && var.deploy_quicksignals && var.quicksignals_image_pushed) ? 1 : 0
-
-  name_prefix         = var.name_prefix
-  tags                = local.tags
-  resource_group_name = module.app[0].rg_app_name
-  app_label           = "quicksignals"
-  container_app_id    = module.quicksignals[0].app_id
-
-  emails           = var.alert_emails
-  sms_country_code = var.alert_sms_country_code
-  sms_phone        = var.alert_sms_phone
-
-  depends_on = [module.quicksignals]
+# Chunk 8b — Alerts now RIDE ALONG inside each django_app module (see
+# modules/django_app/main.tf `module "alerts"`): action group (email + SMS) +
+# Container App metric alerts (replica restart / crash-loop / no-live-replicas),
+# gated on the app's own image_pushed. Adding a new app gets alerts automatically —
+# no separate call to wire up or forget. The receivers are threaded into each app
+# call (deploy_alerts / alert_emails / alert_sms_*). The three former top-level
+# alerts modules migrate into their apps via the moved blocks below (no
+# destroy/recreate of the existing action groups + metric alerts).
+moved {
+  from = module.alerts[0]
+  to   = module.quicksignals[0].module.alerts[0]
 }
 
-# Chunk 8b — Alerts for BalDayDashboard. Same shape as the QuickSignals alerts, a
-# separate call (the alerts module is parameterized on app_label/container_app_id, so
-# no module change) — its own action group + metric alerts. Gated on the BalDay app
-# existing (image pushed) for a valid alert scope; shares the alert receivers.
-module "alerts_baldaydashboard" {
-  source = "./modules/alerts"
-  count  = (var.deploy_alerts && var.deploy_baldaydashboard && var.baldaydashboard_image_pushed) ? 1 : 0
-
-  name_prefix         = var.name_prefix
-  tags                = local.tags
-  resource_group_name = module.app[0].rg_app_name
-  app_label           = "baldaydashboard"
-  container_app_id    = module.baldaydashboard[0].app_id
-
-  emails           = var.alert_emails
-  sms_country_code = var.alert_sms_country_code
-  sms_phone        = var.alert_sms_phone
-
-  depends_on = [module.baldaydashboard]
+moved {
+  from = module.alerts_baldaydashboard[0]
+  to   = module.baldaydashboard[0].module.alerts[0]
 }
 
-# Chunk 8b — Alerts for the Galaxy portal. Separate call, same alerts module.
-module "alerts_galaxy" {
-  source = "./modules/alerts"
-  count  = (var.deploy_alerts && var.deploy_galaxy && var.galaxy_image_pushed) ? 1 : 0
-
-  name_prefix         = var.name_prefix
-  tags                = local.tags
-  resource_group_name = module.app[0].rg_app_name
-  app_label           = "galaxy"
-  container_app_id    = module.galaxy[0].app_id
-
-  emails           = var.alert_emails
-  sms_country_code = var.alert_sms_country_code
-  sms_phone        = var.alert_sms_phone
-
-  depends_on = [module.galaxy]
+moved {
+  from = module.alerts_galaxy[0]
+  to   = module.galaxy[0].module.alerts[0]
 }
 
 # Chunk 9 — Entra External ID (CIAM) external tenant. A standalone, gated
