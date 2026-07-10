@@ -768,6 +768,89 @@ variable "galaxy_entra_client_secret" {
   default     = null
 }
 
+# --- HR-Dashboard (HR-Dashboard/) app — requires deploy_app=true ---------------
+# Cloud-native majority; \\mars file features are duality-gated OFF in app code.
+# Serves at hr.galaxy.altopenergy.com. Reuses the shared QuickSignals Entra app reg.
+variable "deploy_hr" {
+  type        = bool
+  description = "Gate the HR-Dashboard container app + its own identity. Needs deploy_app=true."
+  default     = false
+}
+
+variable "hr_image_pushed" {
+  type        = bool
+  description = "Two-phase gate: false builds the substrate (SPA storage + identity) with no container app; true after the image is in ACR."
+  default     = false
+}
+
+variable "hr_image_tag" {
+  type        = string
+  description = "Tag of the hr image in ACR (first apply only; CI owns it after via ignore_changes)."
+  default     = "1"
+}
+
+variable "hr_django_secret_key" {
+  type        = string
+  description = "DJANGO_SECRET_KEY for HR-Dashboard (TEST-ONLY inline secret; git-ignored tfvars only)."
+  sensitive   = true
+  default     = null
+}
+
+variable "hr_stub_permissions" {
+  type        = bool
+  description = "RIG-ONLY: AUTH_STUB_PERMISSIONS=true. MUST stay false for corporate (real AltopPermissions)."
+  default     = false
+}
+
+variable "hr_front_door_id" {
+  type        = string
+  description = "Front Door resource_guid -> HR's FRONT_DOOR_ID (origin lock). Two-phase, like quicksignals_front_door_id."
+  default     = ""
+}
+
+variable "hr_custom_domain" {
+  type        = string
+  description = "Custom domain fronting HR-Dashboard via Front Door (hr.galaxy.altopenergy.com). Only takes effect when deploy_hr=true; then it mints a _dnsauth TXT token + associates the domain to HR's routes."
+  default     = ""
+}
+
+variable "hr_entra_enabled" {
+  type        = bool
+  description = "Turn on the cloud Entra login path for HR-Dashboard (sets ENTRA_ENABLED=true)."
+  default     = false
+}
+
+variable "hr_entra_authority" {
+  type        = string
+  description = "Entra authority for HR-Dashboard (workforce) — same value as quicksignals_entra_authority when the app reg is shared."
+  default     = ""
+}
+
+variable "hr_entra_client_id" {
+  type        = string
+  description = "Entra app-registration client id for HR-Dashboard — same as quicksignals_entra_client_id when reusing the QuickSignals app reg."
+  default     = ""
+}
+
+variable "hr_entra_redirect_uri" {
+  type        = string
+  description = "OIDC callback URL registered on the app reg: https://<hr-host>/login/entra/callback/. Two-phase (fill once Front Door is up)."
+  default     = ""
+}
+
+variable "hr_entra_scopes" {
+  type        = string
+  description = "Extra OIDC scopes (comma-separated). openid/profile/offline_access are added by MSAL automatically."
+  default     = "email"
+}
+
+variable "hr_entra_client_secret" {
+  type        = string
+  description = "Entra app-registration client secret for HR-Dashboard (TEST-ONLY inline secret; git-ignored tfvars only) — same as quicksignals_entra_client_secret when the app reg is shared. Null = omit."
+  sensitive   = true
+  default     = null
+}
+
 # --- Entra External ID / CIAM prototype (Chunk 9) --------------------------
 # A standalone, gated proof of a second identity source (Cognito-equivalent user
 # pool) for non-AD users. Module creates ONLY the external tenant; the in-tenant

@@ -207,6 +207,16 @@ resource "azurerm_container_app" "app" {
         name  = "WEBSITE_HOSTNAME"
         value = local.app_fqdn
       }
+      # DefaultAzureCredential must be told WHICH identity to use: the app has a
+      # USER-assigned identity (no system-assigned), so without AZURE_CLIENT_ID the
+      # SDK tries a nonexistent system identity and fails to get a token. Set it to
+      # this app's own identity so Key Vault access works (e.g. HR's AltopInternal
+      # creds via CommonFunctions.SQLMicrosoft._get_secret). Harmless for apps that
+      # never touch Key Vault.
+      env {
+        name  = "AZURE_CLIENT_ID"
+        value = azurerm_user_assigned_identity.app.client_id
+      }
       env {
         name        = "DJANGO_SECRET_KEY"
         secret_name = "django-secret-key"

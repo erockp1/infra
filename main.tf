@@ -297,6 +297,18 @@ module "frontdoor" {
         custom_domain      = var.galaxy_custom_domain
       }
     } : {},
+    # HR-Dashboard (HR-Dashboard/) — hr.galaxy.altopenergy.com. Unlike the other apps,
+    # its API spans FIVE namespaces (verified against each app's urls.py; note the exact
+    # case: /employeeDashboard camelCase, /payrolldashboard lowercase). Every prefix must
+    # be routed to ACA — an unlisted path would fall through to the SPA origin and 404.
+    var.deploy_hr ? {
+      hr = {
+        spa_web_host       = module.hr[0].spa_web_host
+        aca_fqdn           = module.hr[0].app_fqdn
+        api_route_patterns = ["/login/*", "/onoffboardingtool/*", "/employeedetails/*", "/processlineitems/*", "/employeeDashboard/*", "/payrolldashboard/*", "/healthz", "/static/*", "/admin/*"]
+        custom_domain      = var.hr_custom_domain
+      }
+    } : {},
     # POC1a proxy: NO SPA (spa_web_host=""), so it owns /* on its ACA origin. Only
     # wired once the proxy image is pushed (its aca_fqdn is null until then).
     var.deploy_proxy && var.proxy_image_pushed ? {
@@ -310,7 +322,7 @@ module "frontdoor" {
     } : {},
   )
 
-  depends_on = [module.quicksignals, module.baldaydashboard, module.galaxy, module.proxy]
+  depends_on = [module.quicksignals, module.baldaydashboard, module.galaxy, module.hr, module.proxy]
 }
 
 # Chunk 8 — BalDayDashboard (POC 1, Phase D). The second cloud-native app; same
@@ -413,6 +425,61 @@ module "galaxy" {
   )
   ldap_bind_password  = var.bind_account_password
   entra_client_secret = var.galaxy_entra_client_secret
+
+  min_replicas = 2
+
+  # Alerts ride along (nested in the app module) — same receivers across all apps.
+  deploy_alerts          = var.deploy_alerts
+  alert_emails           = var.alert_emails
+  alert_sms_country_code = var.alert_sms_country_code
+  alert_sms_phone        = var.alert_sms_phone
+
+  depends_on = [module.app]
+}
+
+# Chunk 8d — HR-Dashboard (HR-Dashboard/). Same django_app module. Gated by deploy_hr;
+# requires deploy_app=true. Cloud-native majority; its \\mars file features are
+# duality-gated OFF in the app code (return 501 "on-prem only"). Served at
+# hr.galaxy.altopenergy.com. Reuses the shared QuickSignals Entra app reg.
+module "hr" {
+  source = "./modules/django_app"
+  count  = var.deploy_hr ? 1 : 0
+
+  app_name  = "hr"
+  app_short = "hr"
+
+  name_prefix = var.name_prefix
+  location    = var.location
+  tags        = local.tags
+
+  resource_group_name          = module.app[0].rg_app_name
+  container_app_environment_id = module.app[0].environment_id
+  environment_default_domain   = module.app[0].environment_default_domain
+  acr_login_server             = module.app[0].acr_login_server
+  acr_id                       = module.app[0].acr_id
+  unique_suffix                = random_string.suffix.result
+  key_vault_id                 = module.app[0].key_vault_id
+  use_key_vault                = var.use_key_vault
+  manage_role_assignments      = var.manage_role_assignments
+
+  image_tag         = var.hr_image_tag
+  image_pushed      = var.hr_image_pushed
+  django_secret_key = var.hr_django_secret_key
+
+  extra_env = merge(
+    local.cloud_app_env,
+    var.hr_stub_permissions ? { AUTH_STUB_PERMISSIONS = "true" } : {},
+    var.hr_front_door_id != "" ? { FRONT_DOOR_ID = var.hr_front_door_id } : {},
+    var.hr_entra_enabled ? {
+      ENTRA_ENABLED      = "true"
+      ENTRA_AUTHORITY    = var.hr_entra_authority
+      ENTRA_CLIENT_ID    = var.hr_entra_client_id
+      ENTRA_REDIRECT_URI = var.hr_entra_redirect_uri
+      ENTRA_SCOPES       = var.hr_entra_scopes
+    } : {},
+  )
+  ldap_bind_password  = var.bind_account_password
+  entra_client_secret = var.hr_entra_client_secret
 
   min_replicas = 2
 
