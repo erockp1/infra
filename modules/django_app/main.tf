@@ -91,6 +91,13 @@ resource "azurerm_key_vault_secret" "entra" {
   key_vault_id = var.key_vault_id
 }
 
+resource "azurerm_key_vault_secret" "onprem_jwt" {
+  count        = (var.use_key_vault && var.onprem_jwt_key != null) ? 1 : 0
+  name         = "${var.app_name}-onprem-jwt-key"
+  value        = var.onprem_jwt_key
+  key_vault_id = var.key_vault_id
+}
+
 # --- The app (created only once its image is in ACR) ------------------------
 resource "azurerm_container_app" "app" {
   count = var.image_pushed ? 1 : 0
@@ -136,6 +143,14 @@ resource "azurerm_container_app" "app" {
     }
   }
 
+  dynamic "secret" {
+    for_each = (!var.use_key_vault && var.onprem_jwt_key != null) ? [1] : []
+    content {
+      name  = "onprem-jwt-key"
+      value = var.onprem_jwt_key
+    }
+  }
+
   # Secrets — Key Vault references (use_key_vault=true). Same secret NAMES, so the
   # env references are unchanged; only the source becomes the shared vault.
   dynamic "secret" {
@@ -159,6 +174,15 @@ resource "azurerm_container_app" "app" {
     content {
       name                = "entra-client-secret"
       key_vault_secret_id = azurerm_key_vault_secret.entra[0].id
+      identity            = azurerm_user_assigned_identity.app.id
+    }
+  }
+
+  dynamic "secret" {
+    for_each = (var.use_key_vault && var.onprem_jwt_key != null) ? [1] : []
+    content {
+      name                = "onprem-jwt-key"
+      key_vault_secret_id = azurerm_key_vault_secret.onprem_jwt[0].id
       identity            = azurerm_user_assigned_identity.app.id
     }
   }
@@ -243,6 +267,14 @@ resource "azurerm_container_app" "app" {
         content {
           name        = "ENTRA_CLIENT_SECRET"
           secret_name = "entra-client-secret"
+        }
+      }
+
+      dynamic "env" {
+        for_each = var.onprem_jwt_key == null ? [] : [1]
+        content {
+          name        = "ONPREM_JWT_KEY"
+          secret_name = "onprem-jwt-key"
         }
       }
 

@@ -112,6 +112,13 @@ variable "entra_client_secret" {
   default     = null
 }
 
+variable "onprem_jwt_key" {
+  type        = string
+  description = "On-prem JWT signing key (== on-prem DJANGO_SECRET_KEY), injected as the secret env ONPREM_JWT_KEY. helpers.py uses it to mint the short-lived token the on-prem app accepts on the SPP-proxy hop. Null = omit (on-prem / apps without the proxy hop). Inline in the rig; sourced from the shared Key Vault when use_key_vault=true."
+  sensitive   = true
+  default     = null
+}
+
 variable "cpu" {
   type        = number
   description = "vCPU (Consumption ratio-locks ~2GiB/vCPU on a 0.25 grid)."

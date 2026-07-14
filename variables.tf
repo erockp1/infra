@@ -568,6 +568,19 @@ variable "quicksignals_front_door_id" {
   default     = ""
 }
 
+variable "quicksignals_spp_ace_proxy_url" {
+  type        = string
+  description = "Cloud-only URL for QuickSignals' SPP ACE fetch via the on-prem proxy (read as SPP_ACE_PROXY_URL in helpers.py). Empty on-prem -> direct FTP to pubftp.spp.org; set in the cloud to the proxy's QueryMarketConditions route."
+  default     = ""
+}
+
+variable "quicksignals_onprem_jwt_key" {
+  type        = string
+  description = "On-prem JWT signing key for QuickSignals' SPP-proxy hop (== on-prem DJANGO_SECRET_KEY), injected as the secret env ONPREM_JWT_KEY. Empty = omit. Set in git-ignored corp.tfvars."
+  sensitive   = true
+  default     = ""
+}
+
 # --- BalDayDashboard app (Chunk 8, Phase D) — requires deploy_app=true --------
 variable "deploy_baldaydashboard" {
   type        = bool

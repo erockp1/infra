@@ -226,6 +226,7 @@ module "quicksignals" {
     local.cloud_app_env,
     var.quicksignals_stub_permissions ? { AUTH_STUB_PERMISSIONS = "true" } : {},
     var.quicksignals_front_door_id != "" ? { FRONT_DOOR_ID = var.quicksignals_front_door_id } : {},
+    var.quicksignals_spp_ace_proxy_url != "" ? { SPP_ACE_PROXY_URL = var.quicksignals_spp_ace_proxy_url } : {},
     # Cloud Entra login (POC pilot). When enabled, the app serves /login/entra/* and
     # resolves users by email against AltopPermissions (so keep stub_permissions=false).
     var.quicksignals_entra_enabled ? {
@@ -238,6 +239,7 @@ module "quicksignals" {
   )
   ldap_bind_password  = var.bind_account_password
   entra_client_secret = var.quicksignals_entra_client_secret
+  onprem_jwt_key      = var.quicksignals_onprem_jwt_key != "" ? var.quicksignals_onprem_jwt_key : null
 
   # Two warm replicas: redundancy so a restart/roll/node-loss is masked, and load
   # spreads instead of saturating a single replica (which triggered health-probe
